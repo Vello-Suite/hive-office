@@ -6,6 +6,7 @@
  */
 import {
   AGENT_STATES,
+  isProduct,
   isSquad,
   type ActivityEntry,
   type ActivityLevel,
@@ -108,6 +109,7 @@ export function sanitizeAgent(raw: unknown): AgentSnapshot | null {
     recent,
     simulated: raw.simulated === true,
     squad: isSquad(raw.squad) ? raw.squad : 'orchestrator',
+    product: isProduct(raw.product) ? raw.product : 'hq',
   };
 }
 

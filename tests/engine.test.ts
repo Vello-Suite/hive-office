@@ -932,3 +932,25 @@ describe('OfficeEngine — HIVE squads', () => {
     expect(engine.getAgent(`${MAIN}:sub1`)!.squad).toBe('infra');
   });
 });
+
+describe('OfficeEngine — HIVE floors', () => {
+  it('starts on the HQ floor and follows the product the work touches', () => {
+    const { engine, main } = setup();
+    engine.ingest(ev('session.start', T0));
+    expect(main().product).toBe('hq');
+    engine.ingest(ev('tool.start', T0 + 1, { toolName: 'Edit', product: 'suite' }));
+    expect(main().product).toBe('suite');
+    engine.ingest(ev('tool.end', T0 + 2, { toolName: 'Edit' }));
+    expect(main().product).toBe('suite');
+  });
+
+  it('a subagent starts on its parent floor and then follows its own work', () => {
+    const { engine, main } = setup();
+    engine.ingest(ev('tool.start', T0, { toolName: 'Read', product: 'connect' }));
+    engine.ingest(ev('subagent.start', T0 + 1, { agentId: 'sub1' }));
+    expect(engine.getAgent(`${MAIN}:sub1`)!.product).toBe('connect');
+    engine.ingest(ev('tool.start', T0 + 2, { agentId: 'sub1', toolName: 'Read', product: 'suite' }));
+    expect(engine.getAgent(`${MAIN}:sub1`)!.product).toBe('suite');
+    expect(main().product).toBe('connect');
+  });
+});

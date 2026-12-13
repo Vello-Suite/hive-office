@@ -372,3 +372,38 @@ describe('HIVE squad signal', () => {
     expect(one({ hook_event_name: 'UserPromptSubmit', session_id: SID, squad: 'root' }).squad).toBeUndefined();
   });
 });
+
+describe('HIVE product floor', () => {
+  const root = '/Volumes/SSD Externo/Vello Suite/Projetos';
+  const tool = (tool_name: string, tool_input: Record<string, unknown>) =>
+    sanitizePayload({ session_id: SID, hook_event_name: 'PreToolUse', tool_name, tool_input, cwd: `${root}/Vello HQ` });
+
+  it('takes the floor from the paths a tool touches, never forwarding them', () => {
+    const s = tool('Edit', { file_path: `${root}/Vello Suite/src/app.ts` });
+    expect(s?.product).toBe('suite');
+    expect(JSON.stringify(s)).not.toContain('app.ts');
+    expect(tool('Grep', { path: `${root}/Vello Connect/src` })?.product).toBe('connect');
+    expect(tool('Read', { file_path: `${root}/Vello HQ/CLAUDE.md` })?.product).toBe('hq');
+  });
+
+  it('a shell command goes to the folder it names first', () => {
+    expect(tool('Bash', { command: `cd "${root}/Vello Connect" && cat "${root}/Vello HQ/x"` })?.product).toBe('connect');
+    expect(tool('Bash', { command: `ls "${root}/Vello HQ" "${root}/Vello Suite"` })?.product).toBe('hq');
+  });
+
+  it('the outer "Vello Suite" folder and unrelated folders are not a product', () => {
+    expect(tool('Bash', { command: `cd "${root}/hive-office" && npm test` })?.product).toBeUndefined();
+    expect(tool('Read', { file_path: `${root}/Vello Suite Backup/a.md` })?.product).toBeUndefined();
+  });
+
+  it('the session folder only counts on SessionStart', () => {
+    const cwd = `${root}/Vello Connect`;
+    expect(sanitizePayload({ session_id: SID, hook_event_name: 'SessionStart', cwd })?.product).toBe('connect');
+    expect(sanitizePayload({ session_id: SID, hook_event_name: 'UserPromptSubmit', cwd, prompt: 'oi' })?.product).toBeUndefined();
+  });
+});
+
+it('matches a path with an escaped space', () => {
+  const s = sanitizePayload({ session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls /x/Projetos/Vello\\ Connect/src' } });
+  expect(s?.product).toBe('connect');
+});

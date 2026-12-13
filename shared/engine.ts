@@ -200,6 +200,7 @@ export class OfficeEngine {
     if (e.projectName && !main.projectName) main.projectName = e.projectName;
     if (e.model && target === main) main.model = e.model;
     if (e.squad) target.squad = e.squad;
+    if (e.product) target.product = e.product;
     if (target !== main) {
       main.lastEventAt = Math.max(main.lastEventAt, ts);
       // A running subagent means its parent is mid-turn. A SubagentStop is not
@@ -613,6 +614,7 @@ export class OfficeEngine {
       recent: [],
       simulated: Boolean(e.simulated),
       squad: 'orchestrator',
+      product: e.product ?? 'hq',
     };
     this.agents.set(key, a);
     return a;
@@ -663,6 +665,7 @@ export class OfficeEngine {
       recent: [],
       simulated: Boolean(e.simulated),
       squad: main.squad,
+      product: e.product ?? main.product,
     };
     this.agents.set(key, a);
     return a;

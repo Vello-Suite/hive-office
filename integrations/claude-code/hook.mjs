@@ -39,6 +39,12 @@ const SQUADS = new Set([
   'orchestrator', 'commercial', 'cs', 'marketing', 'product', 'finance',
   'dev', 'infra', 'operations', 'quality', 'intelligence',
 ]);
+// Product folders under Projetos/ -> floor.
+const PRODUCT_FOLDERS = [
+  ['suite', /Projetos[\\/]+Vello(?:\\ | )Suite(?=$|[\\/"'])/],
+  ['connect', /Projetos[\\/]+Vello(?:\\ | )Connect(?=$|[\\/"'])/],
+  ['hq', /Projetos[\\/]+Vello(?:\\ | )HQ(?=$|[\\/"'])/],
+];
 const FILE_TOOLS = new Set(['Read', 'Edit', 'Write', 'NotebookEdit', 'MultiEdit']);
 
 const RE_EVENT = /^[A-Za-z]{1,64}$/;
@@ -114,6 +120,31 @@ export function detectSquad(raw) {
 }
 
 /**
+ * Product (floor) the event is working on. Paths and commands are only read here:
+ * just 'hq', 'suite' or 'connect' leaves this process. The session folder only
+ * counts on SessionStart, otherwise every prompt from the HQ would pull the agent back.
+ */
+export function detectProduct(raw) {
+  const texts = [];
+  if (raw.hook_event_name === 'SessionStart') texts.push(raw.cwd);
+  if (raw.hook_event_name === 'PreToolUse' && isPlainObject(raw.tool_input)) {
+    const i = raw.tool_input;
+    texts.push(i.file_path, i.notebook_path, i.path, typeof i.command === 'string' ? i.command.slice(0, 4000) : undefined);
+  }
+  for (const t of texts) {
+    if (typeof t !== 'string') continue;
+    // The folder named first wins (e.g. `cd <Suite> && grep ... <HQ>` works on the Suite).
+    let best;
+    for (const [product, re] of PRODUCT_FOLDERS) {
+      const at = t.search(re);
+      if (at >= 0 && (best === undefined || at < best.at)) best = { product, at };
+    }
+    if (best) return best.product;
+  }
+  return undefined;
+}
+
+/**
  * Build the whitelisted payload sent to the local service.
  * Anything not explicitly listed here is dropped.
  *
@@ -148,6 +179,7 @@ export function sanitizePayload(raw, options = {}) {
   put('model', cleanString(raw.model, 100));
   put('session_title', cleanString(raw.session_title, 80));
   put('squad', detectSquad(raw));
+  put('product', detectProduct(raw));
 
   if (event === 'StopFailure') {
     put('error_kind', matching(raw.error, RE_CATEGORY));

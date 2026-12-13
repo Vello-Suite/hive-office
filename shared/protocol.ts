@@ -62,6 +62,18 @@ export function isSquad(v: unknown): v is SquadId {
   return typeof v === 'string' && (SQUADS as readonly string[]).includes(v);
 }
 
+/**
+ * Floors: the product a session is working on, taken from the paths it touches
+ * (files, searches, shell commands). Sessions start on the HQ floor.
+ */
+export const PRODUCTS = ['hq', 'suite', 'connect'] as const;
+
+export type ProductId = (typeof PRODUCTS)[number];
+
+export function isProduct(v: unknown): v is ProductId {
+  return typeof v === 'string' && (PRODUCTS as readonly string[]).includes(v);
+}
+
 export type NormalizedEventKind =
   | 'session.start'
   | 'session.end'
@@ -126,6 +138,8 @@ export interface NormalizedEvent {
   simulated?: boolean;
   /** Squad the session switched to with this event (`/open-squad` or `/close-squad`). */
   squad?: SquadId;
+  /** Product whose folder this event touched. */
+  product?: ProductId;
 }
 
 export type ActivityLevel = 'info' | 'success' | 'warning' | 'error';
@@ -188,6 +202,8 @@ export interface AgentSnapshot {
   simulated: boolean;
   /** Room of the agent. Subagents take their parent's squad when they start. */
   squad: SquadId;
+  /** Floor of the agent. Subagents start on their parent's floor and follow their own work. */
+  product: ProductId;
 }
 
 export interface OfficeSnapshot {
