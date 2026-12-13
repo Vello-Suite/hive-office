@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentSnapshot } from '../../../shared/protocol.ts';
-import { defaultFloor, floorList, tally } from './floors.ts';
+import { defaultFloor, floorList, seatAcrossRooms, tally } from './floors.ts';
 
 const agent = (company: string, state: AgentSnapshot['state'] = 'working') => ({ company, state }) as AgentSnapshot;
 
@@ -20,5 +20,17 @@ describe('HIVE floor helpers', () => {
   it('counts connected agents and the ones waiting for the user', () => {
     const list = [agent('Pixel'), agent('Pixel', 'waiting'), agent('Pixel', 'disconnected'), agent('Vello Suite', 'waiting')];
     expect(tally(list, (a) => a.company === 'Pixel')).toEqual({ agents: 2, waiting: 1 });
+  });
+});
+
+describe('seatAcrossRooms', () => {
+  const ag = (key: string, squad: 'dev' | 'orchestrator', deskIndex: number) => ({ key, company: 'Vello Suite', squad, deskIndex });
+  it('keeps desks inside one room', () => {
+    const list = [ag('a', 'dev', 0), ag('b', 'dev', 1)];
+    expect(seatAcrossRooms(list)).toBe(list);
+  });
+  it('moves a repeated desk across rooms to the next free one', () => {
+    const out = seatAcrossRooms([ag('a', 'dev', 0), ag('b', 'orchestrator', 0), ag('c', 'orchestrator', 1), ag('d', 'dev', -1)]);
+    expect(out.map((x) => x.deskIndex)).toEqual([0, 1, 2, -1]);
   });
 });
