@@ -10,6 +10,25 @@ import type { Messages } from './index.ts';
  */
 export const appMessages: Messages = {
   en: {
+    /* HIVE floors and rooms */
+    'hive.floor.label': 'Floors',
+    'hive.floor.outside': 'Outside the HIVE',
+    'hive.floor.waiting': '{count} waiting for you',
+    'hive.plan.label': 'Squad map',
+    'hive.plan.back': 'Map',
+    'hive.room.empty': 'Nobody here',
+    'hive.squad.orchestrator': 'Orchestrator',
+    'hive.squad.commercial': 'Sales',
+    'hive.squad.cs': 'Customer success',
+    'hive.squad.marketing': 'Marketing',
+    'hive.squad.product': 'Product',
+    'hive.squad.finance': 'Finance',
+    'hive.squad.dev': 'Dev',
+    'hive.squad.infra': 'Infra',
+    'hive.squad.operations': 'Operations',
+    'hive.squad.quality': 'Quality',
+    'hive.squad.intelligence': 'Intelligence',
+
     /* generic */
     'app.close': 'Close',
     'app.copied': 'Copied',
@@ -245,6 +264,25 @@ export const appMessages: Messages = {
   },
 
   'pt-BR': {
+    /* HIVE floors and rooms */
+    'hive.floor.label': 'Andares',
+    'hive.floor.outside': 'Fora do HIVE',
+    'hive.floor.waiting': '{count} esperando você',
+    'hive.plan.label': 'Planta dos squads',
+    'hive.plan.back': 'Planta',
+    'hive.room.empty': 'Ninguém aqui',
+    'hive.squad.orchestrator': 'Orquestração',
+    'hive.squad.commercial': 'Comercial',
+    'hive.squad.cs': 'Sucesso do cliente',
+    'hive.squad.marketing': 'Marketing',
+    'hive.squad.product': 'Produto',
+    'hive.squad.finance': 'Financeiro',
+    'hive.squad.dev': 'Dev',
+    'hive.squad.infra': 'Infra',
+    'hive.squad.operations': 'Operações',
+    'hive.squad.quality': 'Qualidade',
+    'hive.squad.intelligence': 'Inteligência',
+
     /* generic */
     'app.close': 'Fechar',
     'app.copied': 'Copiado',

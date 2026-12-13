@@ -11,6 +11,8 @@ import OfficeCanvas from '../office/OfficeCanvas.tsx';
 import { useOfficeStore, type DataMode } from '../state/store.ts';
 import { CameraControls } from './CameraControls.tsx';
 import { DetailPanel } from './DetailPanel.tsx';
+import { FloorBar } from './hive/FloorBar.tsx';
+import { SquadMap } from './hive/SquadMap.tsx';
 import { useFullscreen, useMediaQuery, useStaleLive } from './hooks.ts';
 import { IconArrowUpRight } from './icons.tsx';
 import { OfflineOverlay } from './OfflineOverlay.tsx';
@@ -30,6 +32,8 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
   const status = useOfficeStore((s) => s.connection.status);
   const agentCount = useOfficeStore((s) => Object.keys(s.agents).length);
   const stale = useStaleLive();
+  const floor = useOfficeStore((s) => s.filters.floor ?? null);
+  const onSquadMap = useOfficeStore((s) => !s.filters.room && !!s.connection.floors?.some((f) => f.hive && f.name === s.filters.floor));
 
   const isDesktop = useMediaQuery('(min-width: 1024px)');
   const [drawerOpen, setDrawerOpen] = useState(false);
@@ -93,6 +97,8 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
 
         <main className="relative min-w-0 flex-1 overflow-hidden" aria-label={t('app.office.label')}>
           <OfficeCanvas variant="app" className="absolute inset-0 h-full w-full" />
+          {onSquadMap && floor && <SquadMap floor={floor} />}
+          <FloorBar />
 
           {mode === 'demo' && (
             <span
@@ -119,6 +125,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
 
           <CameraControls
             className={cx(
+              onSquadMap && 'hidden',
               'absolute right-3 bottom-3 z-10',
               // keep clear of the overlay detail panel on tablets; hide behind the bottom sheet on phones
               hasSelection && 'max-sm:hidden sm:right-[352px] xl:right-3',
