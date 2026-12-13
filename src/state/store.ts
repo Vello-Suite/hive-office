@@ -79,6 +79,8 @@ export interface OfficeStore {
   filters: Filters;
   settings: Settings;
   cameraCommand: CameraCommand | null;
+  /** Linear board list of the current room is open. */
+  boardOpen: boolean;
 
   // data source actions
   setConnection: (patch: Partial<ConnectionInfo>) => void;
@@ -94,6 +96,7 @@ export interface OfficeStore {
   hover: (key: string | null) => void;
   setFilters: (patch: Partial<Filters>) => void;
   updateSettings: (patch: Partial<Settings>) => void;
+  setBoardOpen: (open: boolean) => void;
   camera: (type: CameraCommandType) => void;
   /** Frame an agent once with the camera (no follow). */
   focus: (key: string) => void;
@@ -179,7 +182,9 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
   filters: { project: null, session: null },
   settings: typeof window === 'undefined' ? DEFAULT_SETTINGS : loadSettings(),
   cameraCommand: null,
+  boardOpen: false,
 
+  setBoardOpen: (open) => set({ boardOpen: open }),
   setConnection: (patch) => set((s) => ({ connection: { ...s.connection, ...patch } })),
 
   applySnapshot: (snapshot) =>

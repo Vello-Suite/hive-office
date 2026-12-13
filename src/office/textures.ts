@@ -661,3 +661,61 @@ export function tvTexture(): THREE.CanvasTexture {
     { text: true },
   );
 }
+
+/**
+ * Meeting room TV as the room's Linear board: title, count and the first issues. Not cached:
+ * the caller owns it and disposes it when the list changes.
+ */
+export const BOARD_TEX = { w: 1024, h: 500 };
+
+export function boardTexture(title: string, issues: { id: string; title: string }[], empty: string): THREE.CanvasTexture {
+  const { w, h } = BOARD_TEX;
+  const canvas = makeCanvas(w, h);
+  const draw = () => {
+    const ctx = canvas.getContext('2d')!;
+    ctx.fillStyle = '#0f1210';
+    ctx.fillRect(0, 0, w, h);
+    ctx.fillStyle = '#1c201d';
+    ctx.fillRect(0, 0, w, 84);
+    ctx.textBaseline = 'middle';
+    ctx.font = `600 40px ${SANS}`;
+    ctx.fillStyle = '#e7eae7';
+    ctx.fillText(title, 32, 42);
+    ctx.font = `600 36px ${MONO}`;
+    ctx.fillStyle = BRAND;
+    const count = String(issues.length);
+    ctx.fillText(count, w - 32 - ctx.measureText(count).width, 42);
+    if (issues.length === 0) {
+      ctx.font = `500 34px ${SANS}`;
+      ctx.fillStyle = '#9aa29a';
+      ctx.fillText(empty, 32, 150);
+    }
+    const rows = issues.slice(0, 5);
+    rows.forEach((i, n) => {
+      const y = 136 + n * 62;
+      ctx.font = `600 30px ${MONO}`;
+      ctx.fillStyle = '#9aa29a';
+      ctx.fillText(i.id, 32, y);
+      ctx.font = `500 32px ${SANS}`;
+      ctx.fillStyle = '#e7eae7';
+      let t = i.title;
+      const max = w - 230;
+      while (t.length > 1 && ctx.measureText(t).width > max) t = t.slice(0, -2);
+      ctx.fillText(t === i.title ? t : `${t.trimEnd()}…`, 200, y);
+    });
+    if (issues.length > rows.length) {
+      ctx.font = `500 28px ${MONO}`;
+      ctx.fillStyle = '#6b736b';
+      ctx.fillText(`+${issues.length - rows.length}`, 32, h - 28);
+    }
+  };
+  draw();
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  void fontsReady().then(() => {
+    draw();
+    tex.needsUpdate = true;
+  });
+  return tex;
+}

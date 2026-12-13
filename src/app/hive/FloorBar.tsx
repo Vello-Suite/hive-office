@@ -18,6 +18,8 @@ export function FloorBar() {
   const floor = useOfficeStore((s) => s.filters.floor ?? null);
   const room = useOfficeStore((s) => s.filters.room ?? null);
   const setFilters = useOfficeStore((s) => s.setFilters);
+  const setBoardOpen = useOfficeStore((s) => s.setBoardOpen);
+  const roomIssues = useOfficeStore((s) => (room ? (s.connection.board?.issues[room]?.length ?? 0) : 0));
 
   const agents = useMemo(() => Object.values(agentsMap), [agentsMap]);
   const floors = useMemo(() => (serviceFloors?.length ? floorList(serviceFloors, agents) : []), [serviceFloors, agents]);
@@ -76,6 +78,9 @@ export function FloorBar() {
           <span className="text-ink-200">
             {t(`hive.squad.${room}`)} · {SQUAD_PERSONA[room]}
           </span>
+          <button type="button" onClick={() => setBoardOpen(true)} className="text-ink-300 hover:text-ink-50 hover:underline">
+            {t('hive.board.open', { count: roomIssues })}
+          </button>
         </div>
       )}
     </nav>

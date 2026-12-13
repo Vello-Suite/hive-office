@@ -3,12 +3,19 @@
  * and a wall clock showing the real local time.
  */
 import { useEffect, useMemo, useRef } from 'react';
+import type { ThreeEvent } from '@react-three/fiber';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { LEFT_WALL, PLACES } from '../layout.ts';
 import { PALETTE } from '../materials.ts';
-import { clockFaceTexture, logoTexture, posterTexture, tvTexture } from '../textures.ts';
+import { BOARD_TEX, boardTexture, clockFaceTexture, logoTexture, posterTexture, tvTexture } from '../textures.ts';
+import { useOfficeStore } from '../../state/store.ts';
+import { useT } from '../../i18n/index.ts';
+import { SQUAD_PERSONA } from '../../app/hive/floors.ts';
 import { POSTERS } from './zones.ts';
+
+/** Board center height: the panel is taller than the logo it replaces, so it sits a bit higher. */
+const BOARD_Y = 2.05;
 
 export function WallDecor({ glow }: { glow: number }) {
   const mats = useMemo(() => {
@@ -35,6 +42,33 @@ export function WallDecor({ glow }: { glow: number }) {
     [mats],
   );
 
+  // Inside a hive room the TV is the room's Linear board; clicking it opens the list.
+  const t = useT();
+  const room = useOfficeStore((s) => s.filters.room ?? null);
+  const issues = useOfficeStore((s) => (s.filters.room ? s.connection.board?.issues[s.filters.room] : undefined));
+  const setBoardOpen = useOfficeStore((s) => s.setBoardOpen);
+  const boardMat = useMemo(() => {
+    if (!room) return null;
+    const m = new THREE.MeshBasicMaterial({ map: boardTexture(`${t(`hive.squad.${room}`)} · ${SQUAD_PERSONA[room]}`, issues ?? [], t('hive.board.empty')), toneMapped: false });
+    m.color.setScalar(glow > 1 ? 1.25 : 1);
+    return m;
+  }, [room, issues, glow, t]);
+  useEffect(
+    () => () => {
+      boardMat?.map?.dispose();
+      boardMat?.dispose();
+    },
+    [boardMat],
+  );
+  const openBoard = (e: ThreeEvent<MouseEvent>) => {
+    if (e.delta > 6) return;
+    e.stopPropagation();
+    setBoardOpen(true);
+  };
+  const pointer = (on: boolean) => () => {
+    document.body.style.cursor = on ? 'pointer' : '';
+  };
+
   const hourRef = useRef<THREE.Group>(null);
   const minRef = useRef<THREE.Group>(null);
   const secRef = useRef<THREE.Group>(null);
@@ -59,9 +93,21 @@ export function WallDecor({ glow }: { glow: number }) {
 
   return (
     <group name="wall-decor">
-      <mesh position={[lg.x, lg.y, -9 + 0.052]} material={mats.logo}>
-        <planeGeometry args={[lg.w, lg.w * (392 / 1280)]} />
-      </mesh>
+      {boardMat ? (
+        <mesh
+          position={[lg.x, BOARD_Y, -9 + 0.052]}
+          material={boardMat}
+          onClick={openBoard}
+          onPointerOver={pointer(true)}
+          onPointerOut={pointer(false)}
+        >
+          <planeGeometry args={[lg.w, lg.w * (BOARD_TEX.h / BOARD_TEX.w)]} />
+        </mesh>
+      ) : (
+        <mesh position={[lg.x, lg.y, -9 + 0.052]} material={mats.logo}>
+          <planeGeometry args={[lg.w, lg.w * (392 / 1280)]} />
+        </mesh>
+      )}
       {POSTERS.map((p, i) =>
         p.wall === 'back' ? (
           <mesh key={i} position={[p.u, p.y, -9 + 0.032]} material={mats.posters[i]} receiveShadow>
@@ -73,7 +119,11 @@ export function WallDecor({ glow }: { glow: number }) {
           </mesh>
         ),
       )}
-      <mesh position={[wallX + 0.058, PLACES.tv.y, PLACES.tv.z]} rotation={[0, Math.PI / 2, 0]} material={mats.tv}>
+      <mesh
+        position={[wallX + 0.058, PLACES.tv.y, PLACES.tv.z]}
+        rotation={[0, Math.PI / 2, 0]}
+        material={mats.tv}
+      >
         <planeGeometry args={[PLACES.tv.w, PLACES.tv.h]} />
       </mesh>
       <group position={[wallX + 0.052, clock.y, clock.z]}>

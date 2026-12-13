@@ -11,6 +11,7 @@ import OfficeCanvas from '../office/OfficeCanvas.tsx';
 import { useOfficeStore, type DataMode } from '../state/store.ts';
 import { CameraControls } from './CameraControls.tsx';
 import { DetailPanel } from './DetailPanel.tsx';
+import { BoardPanel } from './hive/BoardPanel.tsx';
 import { FloorBar } from './hive/FloorBar.tsx';
 import { SquadMap } from './hive/SquadMap.tsx';
 import { useFullscreen, useMediaQuery, useStaleLive } from './hooks.ts';
@@ -99,6 +100,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
           <OfficeCanvas variant="app" className="absolute inset-0 h-full w-full" />
           {onSquadMap && floor && <SquadMap floor={floor} />}
           <FloorBar />
+          <BoardPanel />
 
           {mode === 'demo' && (
             <span
