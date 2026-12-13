@@ -254,6 +254,37 @@ function readJsonFile(file) {
   }
 }
 
+/**
+ * Last squad of each session, kept in <data dir>/squads/<session_id> so every event carries
+ * it: the service keeps nothing on disk, and after a restart a session goes back to its
+ * room on its next event instead of waiting for the next /open-squad.
+ */
+const SQUAD_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function rememberSquad(dir, payload) {
+  try {
+    const file = path.join(dir, payload.session_id);
+    if (payload.squad) {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(file, payload.squad);
+      if (Math.random() < 0.05) pruneSquads(dir);
+    } else {
+      const saved = fs.readFileSync(file, 'utf8').trim();
+      if (SQUADS.has(saved)) payload.squad = saved;
+    }
+  } catch {}
+}
+
+function pruneSquads(dir) {
+  const now = Date.now();
+  for (const name of fs.readdirSync(dir)) {
+    try {
+      const file = path.join(dir, name);
+      if (now - fs.statSync(file).mtimeMs > SQUAD_TTL_MS) fs.unlinkSync(file);
+    } catch {}
+  }
+}
+
 function loadConfig() {
   const candidates = [];
   const home = process.env.AGENT_OFFICE_HOME;
@@ -284,7 +315,7 @@ function loadConfig() {
           .filter((c) => c.paths.length > 0)
           .slice(0, 50)
       : [];
-    return { port, token: cfg.token, shareFileNames: cfg.shareFileNames === true, companies };
+    return { port, token: cfg.token, shareFileNames: cfg.shareFileNames === true, companies, dataDir: path.dirname(file) };
   }
   return null;
 }
@@ -375,6 +406,7 @@ async function main() {
   if (!cfg) return debug('no valid config.json found (run "npm run setup")');
   const payload = sanitizePayload(raw, { shareFileNames: cfg.shareFileNames, companies: cfg.companies });
   if (!payload) return debug('not a recognizable hook event');
+  rememberSquad(path.join(cfg.dataDir, 'squads'), payload);
   await post(cfg.port, cfg.token, { v: 1, source: 'hook', ts: Date.now(), payload });
 }
 

@@ -439,3 +439,23 @@ describe('HIVE company floor', () => {
     expect(one({ hook_event_name: 'Stop', session_id: SID, company: 'Belluz Home' }).company).toBe('Belluz Home');
   });
 });
+
+it('remembers the squad of a session across events', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { rememberSquad } = await import('../integrations/claude-code/hook.mjs');
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hive-squads-')), 'squads');
+  const first: Record<string, unknown> = { session_id: SID, squad: 'dev' };
+  rememberSquad(dir, first);
+  const later: Record<string, unknown> = { session_id: SID };
+  rememberSquad(dir, later);
+  expect(later.squad).toBe('dev');
+  const other: Record<string, unknown> = { session_id: 'another-session' };
+  rememberSquad(dir, other);
+  expect(other.squad).toBeUndefined();
+  fs.writeFileSync(path.join(dir, 'tampered'), 'root');
+  const tampered: Record<string, unknown> = { session_id: 'tampered' };
+  rememberSquad(dir, tampered);
+  expect(tampered.squad).toBeUndefined();
+});
