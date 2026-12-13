@@ -108,6 +108,26 @@ afterAll(async () => {
 });
 
 describe('integrations/claude-code/hook.mjs (spawned)', () => {
+  it('reads the companies of config.json, with several folders and ~/', async () => {
+    writeConfig(port, {
+      companies: [
+        { name: 'Belluz Studio', path: '/Volumes/SSD/Belluz Studio', paths: ['~/Claude/Projects/Belluz Studio'] },
+        { name: 'Broken', path: 'relative/folder' },
+        'not an object',
+      ],
+    });
+    const env = { HOME: '/Users/tester', USERPROFILE: '/Users/tester' };
+    const companyOf = async (cwd: string) => {
+      received.length = 0;
+      await runHook(JSON.stringify({ session_id: SID, hook_event_name: 'Stop', cwd }), env);
+      await waitFor(() => received.length === 1);
+      return (received[0].body.payload as Record<string, unknown>).company;
+    };
+    expect(await companyOf('/Volumes/SSD/Belluz Studio/STL')).toBe('Belluz Studio');
+    expect(await companyOf('/Users/tester/Claude/Projects/Belluz Studio')).toBe('Belluz Studio');
+    expect(await companyOf('/Users/tester/relative/folder')).toBe('outside');
+  });
+
   it('posts a sanitized envelope with the token header', async () => {
     writeConfig(port);
     received.length = 0;

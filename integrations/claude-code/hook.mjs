@@ -155,16 +155,19 @@ export function detectProduct(raw) {
 }
 
 /**
- * Company (floor) of the session: the config.json entry whose folder holds the
- * session folder, else 'outside'. Only the company name leaves this process.
+ * Company (floor) of the session: the config.json entry with a folder that holds
+ * the session folder (its SSD folder, its Claude app project folder...), else
+ * 'outside'. Only the company name leaves this process.
  */
 export function detectCompany(raw, companies = []) {
   if (typeof raw.cwd !== 'string') return undefined;
   // macOS may hand out decomposed accents (NFD): compare both sides in NFC.
   const cwd = raw.cwd.normalize('NFC').replace(/[\\/]+$/, '');
   for (const c of companies) {
-    const root = c.path.normalize('NFC').replace(/[\\/]+$/, '');
-    if (cwd === root || cwd.startsWith(root + '/') || cwd.startsWith(root + '\\')) return c.name;
+    for (const p of c.paths) {
+      const root = p.normalize('NFC').replace(/[\\/]+$/, '');
+      if (cwd === root || cwd.startsWith(root + '/') || cwd.startsWith(root + '\\')) return c.name;
+    }
   }
   return 'outside';
 }
@@ -174,7 +177,7 @@ export function detectCompany(raw, companies = []) {
  * Anything not explicitly listed here is dropped.
  *
  * @param {unknown} raw  hook event JSON from Claude Code
- * @param {{ shareFileNames?: boolean, companies?: { name: string, path: string }[] }} [options]
+ * @param {{ shareFileNames?: boolean, companies?: { name: string, paths: string[] }[] }} [options]
  * @returns {Record<string, unknown> | null} null when the input is not a usable hook event
  */
 export function sanitizePayload(raw, options = {}) {
@@ -269,7 +272,16 @@ function loadConfig() {
     if (Number.isInteger(envPort) && envPort > 0 && envPort < 65536) port = envPort;
     const companies = Array.isArray(cfg.companies)
       ? cfg.companies
-          .filter((c) => isPlainObject(c) && typeof c.name === 'string' && c.name.trim() && typeof c.path === 'string' && path.isAbsolute(c.path))
+          .filter((c) => isPlainObject(c) && typeof c.name === 'string' && c.name.trim())
+          .map((c) => ({
+            name: c.name,
+            // `path` (one folder) or `paths` (several), absolute; `~/` is the home folder.
+            paths: [c.path, ...(Array.isArray(c.paths) ? c.paths : [])]
+              .filter((p) => typeof p === 'string')
+              .map((p) => (p.startsWith('~/') ? path.join(os.homedir(), p.slice(2)) : p))
+              .filter((p) => path.isAbsolute(p)),
+          }))
+          .filter((c) => c.paths.length > 0)
           .slice(0, 50)
       : [];
     return { port, token: cfg.token, shareFileNames: cfg.shareFileNames === true, companies };

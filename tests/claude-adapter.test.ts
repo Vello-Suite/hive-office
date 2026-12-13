@@ -416,8 +416,8 @@ it('sends the session folder product with every event', () => {
 
 describe('HIVE company floor', () => {
   const companies = [
-    { name: 'Vello Suite', path: '/Volumes/SSD/Vello Suite' },
-    { name: 'Pixel Agência DIgital', path: '/Volumes/SSD/Pixel Agência DIgital/' },
+    { name: 'Vello Suite', paths: ['/Volumes/SSD/Vello Suite'] },
+    { name: 'Pixel Agência DIgital', paths: ['/Volumes/SSD/Pixel Agência DIgital/', '/Users/me/Claude/Projects/Pixel Agência Digital'] },
   ];
   const at = (cwd: string) => sanitizePayload({ session_id: SID, hook_event_name: 'Stop', cwd }, { companies })?.company;
 
@@ -426,6 +426,7 @@ describe('HIVE company floor', () => {
     expect(at('/Volumes/SSD/Vello Suite')).toBe('Vello Suite');
     expect(at('/Volumes/SSD/Pixel Agência DIgital/Comercial')).toBe('Pixel Agência DIgital');
     expect(at('/Volumes/SSD/Pixel Agência DIgital/Comercial'.normalize('NFD'))).toBe('Pixel Agência DIgital');
+    expect(at('/Users/me/Claude/Projects/Pixel Agência Digital')).toBe('Pixel Agência DIgital');
   });
 
   it('a sibling folder with the same prefix or any other folder is outside', () => {
