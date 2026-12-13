@@ -911,3 +911,24 @@ describe('OfficeEngine — review regressions', () => {
     expect(sub(engine, `s${DESK_COUNT - 1}`).deskIndex).toBe(-1);
   });
 });
+
+describe('OfficeEngine — HIVE squads', () => {
+  it('starts in the orchestrator room and moves when the session switches squad', () => {
+    const { engine, main } = setup();
+    engine.ingest(ev('session.start', T0));
+    expect(main().squad).toBe('orchestrator');
+    engine.ingest(ev('prompt.submit', T0 + 1, { squad: 'dev' }));
+    expect(main().squad).toBe('dev');
+    engine.ingest(ev('tool.start', T0 + 2, { toolName: 'Bash' }));
+    expect(main().squad).toBe('dev');
+    engine.ingest(ev('prompt.submit', T0 + 3, { squad: 'orchestrator' }));
+    expect(main().squad).toBe('orchestrator');
+  });
+
+  it('a subagent takes the squad of the session that launched it', () => {
+    const { engine } = setup();
+    engine.ingest(ev('prompt.submit', T0, { squad: 'infra' }));
+    engine.ingest(ev('subagent.start', T0 + 1, { agentId: 'sub1', agentType: 'Explore' }));
+    expect(engine.getAgent(`${MAIN}:sub1`)!.squad).toBe('infra');
+  });
+});

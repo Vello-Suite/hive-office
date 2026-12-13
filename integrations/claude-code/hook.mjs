@@ -34,6 +34,11 @@ const TOKEN_HEADER = 'x-agent-office-token';
 const PROVIDER = 'claude-code';
 
 const SUBAGENT_TOOLS = new Set(['Agent', 'Task']);
+// Same list as SQUADS in shared/protocol.ts (this script cannot import TypeScript).
+const SQUADS = new Set([
+  'orchestrator', 'commercial', 'cs', 'marketing', 'product', 'finance',
+  'dev', 'infra', 'operations', 'quality', 'intelligence',
+]);
 const FILE_TOOLS = new Set(['Read', 'Edit', 'Write', 'NotebookEdit', 'MultiEdit']);
 
 const RE_EVENT = /^[A-Za-z]{1,64}$/;
@@ -89,6 +94,26 @@ export function classifyToolError(error, isInterrupt) {
 }
 
 /**
+ * Squad the session moves to: `/open-squad <name>` opens that room, `/close-squad`
+ * sends it back to the orchestrator. Read from the typed prompt or from the Skill
+ * tool call the model makes. Only the squad name leaves this process.
+ */
+export function detectSquad(raw) {
+  let skill;
+  let args;
+  if (raw.hook_event_name === 'UserPromptSubmit' && typeof raw.prompt === 'string') {
+    const m = /^\s*\/(open-squad|close-squad)(?:\s+(\S+))?/.exec(raw.prompt.slice(0, 200));
+    if (m) [, skill, args] = m;
+  } else if (raw.hook_event_name === 'PreToolUse' && raw.tool_name === 'Skill' && isPlainObject(raw.tool_input)) {
+    skill = raw.tool_input.skill;
+    args = typeof raw.tool_input.args === 'string' ? raw.tool_input.args.trim().split(/\s+/)[0] : undefined;
+  }
+  if (skill === 'close-squad') return 'orchestrator';
+  if (skill === 'open-squad' && SQUADS.has(args)) return args;
+  return undefined;
+}
+
+/**
  * Build the whitelisted payload sent to the local service.
  * Anything not explicitly listed here is dropped.
  *
@@ -122,6 +147,7 @@ export function sanitizePayload(raw, options = {}) {
   if (typeof raw.is_interrupt === 'boolean') out.is_interrupt = raw.is_interrupt;
   put('model', cleanString(raw.model, 100));
   put('session_title', cleanString(raw.session_title, 80));
+  put('squad', detectSquad(raw));
 
   if (event === 'StopFailure') {
     put('error_kind', matching(raw.error, RE_CATEGORY));

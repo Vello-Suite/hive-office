@@ -9,7 +9,7 @@
  * never read.
  */
 import { basename } from '../../../shared/engine.ts';
-import type { NormalizedEvent, NormalizedEventKind } from '../../../shared/protocol.ts';
+import { isSquad, type NormalizedEvent, type NormalizedEventKind } from '../../../shared/protocol.ts';
 
 /** Accepted clock skew between the hook timestamp and the time of receipt. */
 export const MAX_CLOCK_SKEW_MS = 24 * 60 * 60 * 1000;
@@ -152,6 +152,8 @@ export function normalizeClaudeCode(body: unknown, receivedAt: number): Normaliz
         if (file) ev.detail = file;
       }
     }
+
+    if (isSquad(p.squad)) ev.squad = p.squad;
 
     if (env.simulated) ev.simulated = true;
     return [ev];

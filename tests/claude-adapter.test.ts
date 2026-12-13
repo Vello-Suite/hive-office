@@ -337,3 +337,38 @@ describe('fixture replay: real Claude Code 2.1.336 session with 3 parallel subag
     }
   });
 });
+
+describe('HIVE squad signal', () => {
+  const prompt = (text: string) =>
+    sanitizePayload({ session_id: SID, hook_event_name: 'UserPromptSubmit', prompt: text });
+  const skill = (name: string, args?: string) =>
+    sanitizePayload({ session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'Skill', tool_input: { skill: name, args } });
+
+  it('reads the squad from a typed /open-squad and never forwards the prompt', () => {
+    const s = prompt('/open-squad dev  e depois revisa o PR');
+    expect(s?.squad).toBe('dev');
+    expect(JSON.stringify(s)).not.toContain('revisa');
+  });
+
+  it('reads the squad from the Skill tool call', () => {
+    expect(skill('open-squad', 'infra')?.squad).toBe('infra');
+    expect(skill('open-squad', ' marketing extra ')?.squad).toBe('marketing');
+  });
+
+  it('/close-squad sends the session back to the orchestrator', () => {
+    expect(prompt('/close-squad dev')?.squad).toBe('orchestrator');
+    expect(skill('close-squad', 'dev')?.squad).toBe('orchestrator');
+  });
+
+  it('ignores unknown squads, other skills and prompts that only mention the command', () => {
+    expect(prompt('/open-squad hacker')?.squad).toBeUndefined();
+    expect(prompt('roda o /open-squad dev')?.squad).toBeUndefined();
+    expect(skill('start-issue', 'dev')?.squad).toBeUndefined();
+    expect(sanitizePayload({ session_id: SID, hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'open-squad', args: 'dev' } })?.squad).toBeUndefined();
+  });
+
+  it('the adapter validates the squad again', () => {
+    expect(one({ hook_event_name: 'UserPromptSubmit', session_id: SID, squad: 'cs' }).squad).toBe('cs');
+    expect(one({ hook_event_name: 'UserPromptSubmit', session_id: SID, squad: 'root' }).squad).toBeUndefined();
+  });
+});

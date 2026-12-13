@@ -60,6 +60,7 @@ function agent(key: string, over: Partial<AgentSnapshot> = {}): AgentSnapshot {
     errorCount: 0,
     recent: [],
     simulated: false,
+    squad: 'orchestrator',
     ...over,
   };
 }

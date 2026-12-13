@@ -38,6 +38,30 @@ export const AGENT_STATES: readonly AgentState[] = [
   'unknown',
 ] as const;
 
+/**
+ * HIVE squads. A session lands in the room of the squad it opened with
+ * `/open-squad <name>`; a session that opened none stays in the orchestrator's room.
+ */
+export const SQUADS = [
+  'orchestrator',
+  'commercial',
+  'cs',
+  'marketing',
+  'product',
+  'finance',
+  'dev',
+  'infra',
+  'operations',
+  'quality',
+  'intelligence',
+] as const;
+
+export type SquadId = (typeof SQUADS)[number];
+
+export function isSquad(v: unknown): v is SquadId {
+  return typeof v === 'string' && (SQUADS as readonly string[]).includes(v);
+}
+
 export type NormalizedEventKind =
   | 'session.start'
   | 'session.end'
@@ -100,6 +124,8 @@ export interface NormalizedEvent {
   agentRole?: string;
   /** True for events produced by demo mode or the simulator. Never set by real adapters. */
   simulated?: boolean;
+  /** Squad the session switched to with this event (`/open-squad` or `/close-squad`). */
+  squad?: SquadId;
 }
 
 export type ActivityLevel = 'info' | 'success' | 'warning' | 'error';
@@ -160,6 +186,8 @@ export interface AgentSnapshot {
   /** Most recent activity for this agent (newest first, capped). */
   recent: ActivityEntry[];
   simulated: boolean;
+  /** Room of the agent. Subagents take their parent's squad when they start. */
+  squad: SquadId;
 }
 
 export interface OfficeSnapshot {
