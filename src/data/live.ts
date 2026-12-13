@@ -197,7 +197,7 @@ export class LiveConnection {
       case 'hello':
         this.sink.applySnapshot(msg.snapshot);
         this.lastReportedAt = ts;
-        this.sink.setConnection({ providers: msg.providers, floors: msg.floors, serverVersion: msg.serverVersion || undefined, lastMessageAt: ts });
+        this.sink.setConnection({ providers: msg.providers, floors: msg.floors, board: msg.board, serverVersion: msg.serverVersion || undefined, lastMessageAt: ts });
         return;
       case 'agent.upsert':
         this.sink.upsertAgent(msg.agent);
@@ -207,6 +207,9 @@ export class LiveConnection {
         break;
       case 'activity':
         this.sink.pushActivity(msg.entry);
+        break;
+      case 'board':
+        this.sink.setConnection({ board: msg.board });
         break;
       case 'pong':
         break;

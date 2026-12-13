@@ -19,6 +19,7 @@ import { OfficeEngine, type EngineOptions } from '../shared/engine.ts';
 import {
   DEFAULT_HOST,
   DEFAULT_PORT,
+  EMPTY_BOARD,
   PROTOCOL_VERSION,
   TOKEN_HEADER,
   type Floor,
@@ -42,6 +43,7 @@ import {
 } from './core/security.ts';
 import { createStaticHandler } from './core/static.ts';
 import { createWsHub, rejectUpgrade } from './core/ws-hub.ts';
+import { startLinearBoard, type LinearBoard } from './linear.ts';
 import { SERVER_NAME, SERVER_VERSION } from './version.ts';
 
 export const MAX_BODY_BYTES = 64 * 1024;
@@ -78,6 +80,8 @@ export interface StartServerOptions {
   logger?: Logger;
   /** Company floors sent to the UI (config.json `companies`). */
   floors?: Floor[];
+  /** Poll the Linear board (key in the macOS Keychain). Off in tests. */
+  linearBoard?: boolean;
 }
 
 export interface RunningServer {
@@ -320,7 +324,9 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
     else socket.destroy();
   });
 
-  const hub = createWsHub({ engine, serverVersion: SERVER_VERSION, providers, floors: opts.floors ?? [], logger });
+  let board: LinearBoard | null = null;
+  const hub = createWsHub({ engine, serverVersion: SERVER_VERSION, providers, floors: opts.floors ?? [], board: () => board?.current() ?? EMPTY_BOARD, logger });
+  if (opts.linearBoard) board = startLinearBoard({ logger, onChange: (b) => hub.pushBoard(b) });
 
   server.on('upgrade', (req: IncomingMessage, socket, head: Buffer) => {
     socket.on('error', () => socket.destroy());
@@ -377,6 +383,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
     if (closing) return closing;
     closing = new Promise<void>((resolve) => {
       clearInterval(ticker);
+      board?.stop();
       hub.close();
       server.close(() => resolve());
       server.closeAllConnections();

@@ -8,6 +8,7 @@ import {
   AGENT_STATES,
   OUTSIDE_COMPANY,
   floorsFromConfig,
+  sanitizeBoard,
   isProduct,
   isSquad,
   type ActivityEntry,
@@ -149,6 +150,7 @@ export function parseServerMessage(data: unknown): ServerMessage | null {
         serverVersion: str(raw.serverVersion) ?? '',
         providers,
         floors: floorsFromConfig(raw.floors),
+        board: sanitizeBoard(raw.board),
         snapshot,
       };
     }
@@ -164,6 +166,8 @@ export function parseServerMessage(data: unknown): ServerMessage | null {
       const entry = sanitizeActivity(raw.entry);
       return entry ? { type: 'activity', entry } : null;
     }
+    case 'board':
+      return { type: 'board', board: sanitizeBoard(raw.board) };
     case 'pong':
       return { type: 'pong', serverTime: num(raw.serverTime) ?? 0 };
     default:

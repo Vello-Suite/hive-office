@@ -175,6 +175,7 @@ async function main(): Promise<void> {
       host,
       token: cfg.token,
       floors: floorsFromConfig(cfg.companies),
+      linearBoard: true,
       staticDir,
       quiet: opts.quiet,
       verbose: opts.verbose,

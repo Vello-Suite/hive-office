@@ -5,7 +5,7 @@
 import type { IncomingMessage } from 'node:http';
 import type { Duplex } from 'node:stream';
 import { WebSocketServer, WebSocket, type RawData } from 'ws';
-import { PROTOCOL_VERSION, type Floor, type ProviderId, type ServerMessage } from '../../shared/protocol.ts';
+import { PROTOCOL_VERSION, type Board, type Floor, type ProviderId, type ServerMessage } from '../../shared/protocol.ts';
 import type { OfficeEngine } from '../../shared/engine.ts';
 import type { Logger } from './log.ts';
 
@@ -20,6 +20,8 @@ export interface WsHubOptions {
   serverVersion: string;
   providers: () => ProviderId[];
   floors: Floor[];
+  /** Linear board sent in hello; pushBoard() sends later changes. */
+  board?: () => Board;
   logger: Logger;
   heartbeatMs?: number;
 }
@@ -27,6 +29,7 @@ export interface WsHubOptions {
 export interface WsHub {
   handleUpgrade(req: IncomingMessage, socket: Duplex, head: Buffer): void;
   readonly clientCount: number;
+  pushBoard(board: Board): void;
   close(): void;
 }
 
@@ -95,6 +98,7 @@ export function createWsHub(opts: WsHubOptions): WsHub {
       serverVersion: opts.serverVersion,
       providers: opts.providers(),
       floors: opts.floors,
+      ...(opts.board ? { board: opts.board() } : {}),
       snapshot: engine.snapshot(),
     };
     send(ws, JSON.stringify(hello));
@@ -127,6 +131,9 @@ export function createWsHub(opts: WsHubOptions): WsHub {
     },
     get clientCount() {
       return wss.clients.size;
+    },
+    pushBoard(board) {
+      broadcast({ type: 'board', board });
     },
     close() {
       clearInterval(heartbeat);

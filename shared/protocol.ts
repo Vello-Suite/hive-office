@@ -245,6 +245,56 @@ export interface OfficeSnapshot {
   serverTime: number;
 }
 
+/* ------------------------------ Linear board -------------------------------- */
+
+/** Issue on a squad room board (Linear, In Progress / In Review, label group `squad`). */
+export interface BoardIssue {
+  id: string;
+  title: string;
+  url: string;
+  state: string;
+}
+
+/** ok = read from Linear; no-key = no key in the Keychain; error = Linear failed; off = not wired (demo). */
+export type BoardStatus = 'ok' | 'no-key' | 'error' | 'off';
+
+export interface Board {
+  status: BoardStatus;
+  issues: Partial<Record<SquadId, BoardIssue[]>>;
+  updatedAt: number;
+}
+
+export const EMPTY_BOARD: Board = { status: 'off', issues: {}, updatedAt: 0 };
+export const BOARD_MAX_PER_ROOM = 50;
+const BOARD_STATUSES: BoardStatus[] = ['ok', 'no-key', 'error', 'off'];
+
+/** Sanitizes a board from the wire; anything malformed is dropped, never guessed. */
+export function sanitizeBoard(raw: unknown): Board {
+  if (!raw || typeof raw !== 'object') return EMPTY_BOARD;
+  const r = raw as Record<string, unknown>;
+  const status = BOARD_STATUSES.includes(r.status as BoardStatus) ? (r.status as BoardStatus) : 'off';
+  const issues: Board['issues'] = {};
+  const src = r.issues && typeof r.issues === 'object' ? (r.issues as Record<string, unknown>) : {};
+  for (const [squad, list] of Object.entries(src)) {
+    if (!isSquad(squad) || !Array.isArray(list)) continue;
+    const clean = list.map(sanitizeBoardIssue).filter((i): i is BoardIssue => i !== null).slice(0, BOARD_MAX_PER_ROOM);
+    if (clean.length) issues[squad] = clean;
+  }
+  const updatedAt = typeof r.updatedAt === 'number' && Number.isFinite(r.updatedAt) ? r.updatedAt : 0;
+  return { status, issues, updatedAt };
+}
+
+export function sanitizeBoardIssue(raw: unknown): BoardIssue | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const { id, title, url, state } = r;
+  if (typeof id !== 'string' || !/^[A-Z][A-Z0-9]{0,9}-\d{1,7}$/.test(id)) return null;
+  if (typeof title !== 'string' || !title.trim()) return null;
+  if (typeof url !== 'string' || !url.startsWith('https://linear.app/')) return null;
+  if (typeof state !== 'string' || !state.trim()) return null;
+  return { id, title: title.trim().slice(0, 200), url: url.slice(0, 500), state: state.trim().slice(0, 40) };
+}
+
 /* ---------------------------- WebSocket protocol --------------------------- */
 
 export type ServerMessage =
@@ -256,8 +306,11 @@ export type ServerMessage =
       providers: ProviderId[];
       /** Company floors (config.json order). The outside floor is implicit. */
       floors: Floor[];
+      /** Linear board per squad room (absent from older servers). */
+      board?: Board;
       snapshot: OfficeSnapshot;
     }
+  | { type: 'board'; board: Board }
   | { type: 'agent.upsert'; agent: AgentSnapshot }
   | { type: 'agent.remove'; key: string }
   | { type: 'activity'; entry: ActivityEntry }

@@ -5,7 +5,7 @@
  *  - the app shell (src/app/*): reads everything, dispatches UI actions
  */
 import { create } from 'zustand';
-import type { ActivityEntry, AgentSnapshot, Floor, OfficeSnapshot, ProviderId, SquadId } from '../../shared/protocol.ts';
+import type { ActivityEntry, AgentSnapshot, Board, Floor, OfficeSnapshot, ProviderId, SquadId } from '../../shared/protocol.ts';
 
 export type DataMode = 'live' | 'demo';
 export type ConnectionStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'offline';
@@ -24,6 +24,8 @@ export interface ConnectionInfo {
   providers: ProviderId[];
   /** Company floors from the service (live mode). Empty in demo mode. */
   floors?: Floor[];
+  /** Linear board per squad room (live mode). */
+  board?: Board;
 }
 
 export interface Settings {
