@@ -182,6 +182,44 @@ See [docs/privacy.md](docs/privacy.md) and [SECURITY.md](SECURITY.md).
 `shareFileNames: true` (opt-in) also sends the **base name** of files touched by `Read`, `Edit`,
 `MultiEdit`, `Write` and `NotebookEdit` (e.g. `app.ts`, never the folder).
 
+### HIVE floors and rooms
+
+Add `companies` to split the office into one floor per company. A session goes to the floor
+whose folder holds its working directory (first match wins); any other session goes to the
+"Outside HIVE" floor. Only the company name leaves the hook, never the path.
+
+```json
+{
+  "companies": [
+    { "name": "Acme", "hive": true, "path": "~/Projects/Acme" },
+    { "name": "Side gig", "paths": ["~/Projects/Gig", "/Volumes/Work/Gig"] }
+  ]
+}
+```
+
+| Field | Meaning |
+| --- | --- |
+| `name` | Floor name shown in the floor bar |
+| `path` / `paths` | One folder or several, absolute or starting with `~/` |
+| `hive: true` | The floor opens on the squad map (ten rooms around the orchestrator); without it, the floor opens straight in the 3D office |
+
+The room comes from the squad of the session (`/open-squad <name>`) and is kept for 7 days per
+session, so it survives a restart of the service.
+
+### Linear board (optional)
+
+On hive floors each room can list the Linear issues In Progress / In Review that carry a label
+of the `squad` group (label name = squad id, e.g. `dev`). The service reads a **read-only**
+Linear personal API key from the macOS Keychain every minute; no key, no board, and the map says
+so. Store the key without it touching your shell history:
+
+```sh
+security add-generic-password -U -s hive-office-linear -a linear -w
+```
+
+The command asks for the key twice. Revoke it in Linear (Settings → Security & access) to turn
+the board off.
+
 | Environment variable | Effect |
 | --- | --- |
 | `AGENT_OFFICE_PORT` | Override the port (hook and service — set it where Claude Code is launched too) |
