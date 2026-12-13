@@ -63,11 +63,10 @@ export function isSquad(v: unknown): v is SquadId {
 }
 
 /**
- * Floors: the product a HIVE session is working on, taken from the paths it touches
- * (files, searches, shell commands); HIVE sessions start on the HQ floor. A session
- * opened outside the product folders stays on the 'outside' floor for good.
+ * Product tag of a Vello session: which product it is working on, taken from the
+ * paths it touches (files, searches, shell commands).
  */
-export const PRODUCTS = ['hq', 'suite', 'connect', 'outside'] as const;
+export const PRODUCTS = ['hq', 'suite', 'connect'] as const;
 
 export type ProductId = (typeof PRODUCTS)[number];
 
@@ -141,8 +140,10 @@ export interface NormalizedEvent {
   squad?: SquadId;
   /** Product whose folder this event touched. */
   product?: ProductId;
-  /** Product of the session folder: the floor of an agent first seen with this event. */
+  /** Product of the session folder: the tag of an agent first seen with this event. */
   sessionProduct?: ProductId;
+  /** Company (floor) whose folder the session was opened in, from config.json; 'outside' when none. */
+  company?: string;
 }
 
 export type ActivityLevel = 'info' | 'success' | 'warning' | 'error';
@@ -205,9 +206,14 @@ export interface AgentSnapshot {
   simulated: boolean;
   /** Room of the agent. Subagents take their parent's squad when they start. */
   squad: SquadId;
-  /** Floor of the agent. Subagents start on their parent's floor and follow their own work. */
-  product: ProductId;
+  /** Floor: the company whose folder the session was opened in, or OUTSIDE_COMPANY. */
+  company: string;
+  /** Product tag. Subagents start with their parent's and follow their own work. */
+  product?: ProductId;
 }
+
+/** Floor of sessions opened outside every company folder. */
+export const OUTSIDE_COMPANY = 'outside';
 
 export interface OfficeSnapshot {
   agents: AgentSnapshot[];

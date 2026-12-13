@@ -34,7 +34,7 @@ function agent(over: Partial<AgentSnapshot> & Pick<AgentSnapshot, 'key' | 'sessi
     recent: [],
     simulated: false,
     squad: 'orchestrator',
-    product: 'hq',
+    company: 'outside',
     ...over,
   };
 }

@@ -933,11 +933,11 @@ describe('OfficeEngine — HIVE squads', () => {
   });
 });
 
-describe('OfficeEngine — HIVE floors', () => {
-  it('starts on the HQ floor and follows the product the work touches', () => {
+describe('OfficeEngine — HIVE floors and product tags', () => {
+  it('has no product tag until the work touches one, then follows it', () => {
     const { engine, main } = setup();
     engine.ingest(ev('session.start', T0));
-    expect(main().product).toBe('hq');
+    expect(main().product).toBeUndefined();
     engine.ingest(ev('tool.start', T0 + 1, { toolName: 'Edit', product: 'suite' }));
     expect(main().product).toBe('suite');
     engine.ingest(ev('tool.end', T0 + 2, { toolName: 'Edit' }));
@@ -964,4 +964,14 @@ it('an agent first seen mid-session takes the floor of its session folder, once'
   engine.ingest(ev('prompt.submit', T0 + 2, { sessionProduct: 'suite' }));
   now = T0 + 2;
   expect(engine.getAgent(MAIN)!.product).toBe('connect');
+});
+
+it('the floor is the company of the session, outside by default, shared with subagents', () => {
+  const { engine, main } = setup();
+  engine.ingest(ev('session.start', T0));
+  expect(main().company).toBe('outside');
+  engine.ingest(ev('prompt.submit', T0 + 1, { company: 'Belluz Home' }));
+  engine.ingest(ev('subagent.start', T0 + 2, { agentId: 'sub1' }));
+  expect(main().company).toBe('Belluz Home');
+  expect(engine.getAgent(`${MAIN}:sub1`)!.company).toBe('Belluz Home');
 });

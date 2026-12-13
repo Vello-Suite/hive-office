@@ -39,7 +39,7 @@ const SQUADS = new Set([
   'orchestrator', 'commercial', 'cs', 'marketing', 'product', 'finance',
   'dev', 'infra', 'operations', 'quality', 'intelligence',
 ]);
-// Product folders under Projetos/ -> floor.
+// Product folders under Projetos/ -> product tag.
 const PRODUCT_FOLDERS = [
   ['suite', /Projetos[\\/]+Vello(?:\\ | )Suite(?=$|[\\/"'])/],
   ['connect', /Projetos[\\/]+Vello(?:\\ | )Connect(?=$|[\\/"'])/],
@@ -131,23 +131,19 @@ function productIn(text) {
 }
 
 /**
- * Floor of the session folder, sent with every event. The service only uses it
- * to place an agent it has not seen yet (e.g. after a restart): a later prompt
- * from the HQ must not pull back an agent that is working on the Suite.
- * Outside the product folders it is not a HIVE session.
+ * Product of the session folder, sent with every event. The service only uses it
+ * to tag an agent it has not seen yet (e.g. after a restart): a later prompt from
+ * the HQ must not pull back an agent that is working on the Suite.
  */
 export function detectSessionProduct(raw) {
-  if (typeof raw.cwd !== 'string') return undefined;
-  return productIn(raw.cwd) ?? 'outside';
+  return productIn(raw.cwd);
 }
 
 /**
- * Floor the event moves the agent to, from the paths its tool touches. Paths and
- * commands are only read here: just the product name leaves this process.
- * A session opened outside the products stays outside.
+ * Product tag the event moves the agent to, from the paths its tool touches.
+ * Paths and commands are only read here: just the product name leaves this process.
  */
 export function detectProduct(raw) {
-  if (detectSessionProduct(raw) === 'outside') return 'outside';
   if (raw.hook_event_name === 'SessionStart') return productIn(raw.cwd);
   if (raw.hook_event_name !== 'PreToolUse' || !isPlainObject(raw.tool_input)) return undefined;
   const i = raw.tool_input;
@@ -159,11 +155,26 @@ export function detectProduct(raw) {
 }
 
 /**
+ * Company (floor) of the session: the config.json entry whose folder holds the
+ * session folder, else 'outside'. Only the company name leaves this process.
+ */
+export function detectCompany(raw, companies = []) {
+  if (typeof raw.cwd !== 'string') return undefined;
+  // macOS may hand out decomposed accents (NFD): compare both sides in NFC.
+  const cwd = raw.cwd.normalize('NFC').replace(/[\\/]+$/, '');
+  for (const c of companies) {
+    const root = c.path.normalize('NFC').replace(/[\\/]+$/, '');
+    if (cwd === root || cwd.startsWith(root + '/') || cwd.startsWith(root + '\\')) return c.name;
+  }
+  return 'outside';
+}
+
+/**
  * Build the whitelisted payload sent to the local service.
  * Anything not explicitly listed here is dropped.
  *
  * @param {unknown} raw  hook event JSON from Claude Code
- * @param {{ shareFileNames?: boolean }} [options]
+ * @param {{ shareFileNames?: boolean, companies?: { name: string, path: string }[] }} [options]
  * @returns {Record<string, unknown> | null} null when the input is not a usable hook event
  */
 export function sanitizePayload(raw, options = {}) {
@@ -195,6 +206,7 @@ export function sanitizePayload(raw, options = {}) {
   put('squad', detectSquad(raw));
   put('product', detectProduct(raw));
   put('session_product', detectSessionProduct(raw));
+  put('company', cleanString(detectCompany(raw, options.companies), 80));
 
   if (event === 'StopFailure') {
     put('error_kind', matching(raw.error, RE_CATEGORY));
@@ -255,7 +267,12 @@ function loadConfig() {
     let port = Number.isInteger(cfg.port) && cfg.port > 0 && cfg.port < 65536 ? cfg.port : 4317;
     const envPort = Number(process.env.AGENT_OFFICE_PORT);
     if (Number.isInteger(envPort) && envPort > 0 && envPort < 65536) port = envPort;
-    return { port, token: cfg.token, shareFileNames: cfg.shareFileNames === true };
+    const companies = Array.isArray(cfg.companies)
+      ? cfg.companies
+          .filter((c) => isPlainObject(c) && typeof c.name === 'string' && c.name.trim() && typeof c.path === 'string' && path.isAbsolute(c.path))
+          .slice(0, 50)
+      : [];
+    return { port, token: cfg.token, shareFileNames: cfg.shareFileNames === true, companies };
   }
   return null;
 }
@@ -344,7 +361,7 @@ async function main() {
   }
   const cfg = loadConfig();
   if (!cfg) return debug('no valid config.json found (run "npm run setup")');
-  const payload = sanitizePayload(raw, { shareFileNames: cfg.shareFileNames });
+  const payload = sanitizePayload(raw, { shareFileNames: cfg.shareFileNames, companies: cfg.companies });
   if (!payload) return debug('not a recognizable hook event');
   await post(cfg.port, cfg.token, { v: 1, source: 'hook', ts: Date.now(), payload });
 }

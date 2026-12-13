@@ -373,7 +373,7 @@ describe('HIVE squad signal', () => {
   });
 });
 
-describe('HIVE product floor', () => {
+describe('HIVE product tag', () => {
   const root = '/Volumes/SSD Externo/Vello Suite/Projetos';
   const tool = (tool_name: string, tool_input: Record<string, unknown>) =>
     sanitizePayload({ session_id: SID, hook_event_name: 'PreToolUse', tool_name, tool_input, cwd: `${root}/Vello HQ` });
@@ -408,19 +408,33 @@ it('matches a path with an escaped space', () => {
   expect(s?.product).toBe('connect');
 });
 
-it('a session opened outside the product folders stays on the outside floor', () => {
-  const cwd = '/Users/me/code/other-app';
-  const s = sanitizePayload({
-    session_id: SID, hook_event_name: 'PreToolUse', cwd, tool_name: 'Read',
-    tool_input: { file_path: '/Volumes/SSD Externo/Vello Suite/Projetos/Vello Suite/a.ts' },
-  });
-  expect(s?.product).toBe('outside');
-  expect(sanitizePayload({ session_id: SID, hook_event_name: 'UserPromptSubmit', cwd, prompt: 'oi' })?.product).toBe('outside');
-  expect(sanitizePayload({ session_id: SID, hook_event_name: 'Stop', cwd: '/x/Projetos/Vello HQ' })?.product).toBeUndefined();
+it('sends the session folder product with every event', () => {
+  expect(sanitizePayload({ session_id: SID, hook_event_name: 'Stop', cwd: '/x/Projetos/Vello Suite' })?.session_product).toBe('suite');
+  expect(sanitizePayload({ session_id: SID, hook_event_name: 'Stop', cwd: '/x/elsewhere' })?.session_product).toBeUndefined();
+  expect(one({ hook_event_name: 'Stop', session_id: SID, session_product: 'connect' }).sessionProduct).toBe('connect');
 });
 
-it('sends the session folder floor with every event', () => {
-  expect(sanitizePayload({ session_id: SID, hook_event_name: 'Stop', cwd: '/x/Projetos/Vello Suite' })?.session_product).toBe('suite');
-  expect(sanitizePayload({ session_id: SID, hook_event_name: 'Stop', cwd: '/x/elsewhere' })?.session_product).toBe('outside');
-  expect(one({ hook_event_name: 'Stop', session_id: SID, session_product: 'connect' }).sessionProduct).toBe('connect');
+describe('HIVE company floor', () => {
+  const companies = [
+    { name: 'Vello Suite', path: '/Volumes/SSD/Vello Suite' },
+    { name: 'Pixel Agência DIgital', path: '/Volumes/SSD/Pixel Agência DIgital/' },
+  ];
+  const at = (cwd: string) => sanitizePayload({ session_id: SID, hook_event_name: 'Stop', cwd }, { companies })?.company;
+
+  it('takes the company whose folder holds the session folder', () => {
+    expect(at('/Volumes/SSD/Vello Suite/Projetos/Vello HQ')).toBe('Vello Suite');
+    expect(at('/Volumes/SSD/Vello Suite')).toBe('Vello Suite');
+    expect(at('/Volumes/SSD/Pixel Agência DIgital/Comercial')).toBe('Pixel Agência DIgital');
+    expect(at('/Volumes/SSD/Pixel Agência DIgital/Comercial'.normalize('NFD'))).toBe('Pixel Agência DIgital');
+  });
+
+  it('a sibling folder with the same prefix or any other folder is outside', () => {
+    expect(at('/Volumes/SSD/Vello Suite Backup')).toBe('outside');
+    expect(at('/Users/me/Downloads')).toBe('outside');
+    expect(sanitizePayload({ session_id: SID, hook_event_name: 'Stop', cwd: '/x' })?.company).toBe('outside');
+  });
+
+  it('the adapter keeps the company name', () => {
+    expect(one({ hook_event_name: 'Stop', session_id: SID, company: 'Belluz Home' }).company).toBe('Belluz Home');
+  });
 });
