@@ -407,3 +407,14 @@ it('matches a path with an escaped space', () => {
   const s = sanitizePayload({ session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls /x/Projetos/Vello\\ Connect/src' } });
   expect(s?.product).toBe('connect');
 });
+
+it('a session opened outside the product folders stays on the outside floor', () => {
+  const cwd = '/Users/me/code/other-app';
+  const s = sanitizePayload({
+    session_id: SID, hook_event_name: 'PreToolUse', cwd, tool_name: 'Read',
+    tool_input: { file_path: '/Volumes/SSD Externo/Vello Suite/Projetos/Vello Suite/a.ts' },
+  });
+  expect(s?.product).toBe('outside');
+  expect(sanitizePayload({ session_id: SID, hook_event_name: 'UserPromptSubmit', cwd, prompt: 'oi' })?.product).toBe('outside');
+  expect(sanitizePayload({ session_id: SID, hook_event_name: 'Stop', cwd: '/x/Projetos/Vello HQ' })?.product).toBeUndefined();
+});

@@ -121,10 +121,12 @@ export function detectSquad(raw) {
 
 /**
  * Product (floor) the event is working on. Paths and commands are only read here:
- * just 'hq', 'suite' or 'connect' leaves this process. The session folder only
+ * just 'hq', 'suite', 'connect' or 'outside' leaves this process. The session folder only
  * counts on SessionStart, otherwise every prompt from the HQ would pull the agent back.
  */
 export function detectProduct(raw) {
+  // Every event carries the session folder: outside the products it is not a HIVE session.
+  if (typeof raw.cwd === 'string' && !PRODUCT_FOLDERS.some(([, re]) => re.test(raw.cwd))) return 'outside';
   const texts = [];
   if (raw.hook_event_name === 'SessionStart') texts.push(raw.cwd);
   if (raw.hook_event_name === 'PreToolUse' && isPlainObject(raw.tool_input)) {

@@ -63,10 +63,11 @@ export function isSquad(v: unknown): v is SquadId {
 }
 
 /**
- * Floors: the product a session is working on, taken from the paths it touches
- * (files, searches, shell commands). Sessions start on the HQ floor.
+ * Floors: the product a HIVE session is working on, taken from the paths it touches
+ * (files, searches, shell commands); HIVE sessions start on the HQ floor. A session
+ * opened outside the product folders stays on the 'outside' floor for good.
  */
-export const PRODUCTS = ['hq', 'suite', 'connect'] as const;
+export const PRODUCTS = ['hq', 'suite', 'connect', 'outside'] as const;
 
 export type ProductId = (typeof PRODUCTS)[number];
 
