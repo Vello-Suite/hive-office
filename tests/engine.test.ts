@@ -975,3 +975,37 @@ it('the floor is the company of the session, outside by default, shared with sub
   expect(main().company).toBe('Belluz Home');
   expect(engine.getAgent(`${MAIN}:sub1`)!.company).toBe('Belluz Home');
 });
+
+describe('OfficeEngine — desks per room', () => {
+  const S = (id: string) => (kind: NormalizedEvent['kind'], ts: number, extra: Partial<NormalizedEvent> = {}): NormalizedEvent =>
+    ({ provider: 'claude-code', kind, ts, sessionId: id, ...extra });
+
+  it('each company + squad room hands out its own desks', () => {
+    const engine = new OfficeEngine({}, () => T0);
+    engine.ingest(S('a')('session.start', T0, { company: 'Vello Suite' }));
+    engine.ingest(S('b')('session.start', T0, { company: 'Vello Suite' }));
+    engine.ingest(S('c')('session.start', T0, { company: 'Belluz Home' }));
+    expect(engine.getAgent('claude-code:a')!.deskIndex).toBe(0);
+    expect(engine.getAgent('claude-code:b')!.deskIndex).toBe(1);
+    expect(engine.getAgent('claude-code:c')!.deskIndex).toBe(0);
+  });
+
+  it('switching squad takes a desk in the new room and frees the old one', () => {
+    const engine = new OfficeEngine({}, () => T0);
+    engine.ingest(S('a')('session.start', T0, { company: 'Vello Suite' }));
+    engine.ingest(S('b')('session.start', T0, { company: 'Vello Suite' }));
+    engine.ingest(S('b')('prompt.submit', T0 + 1, { squad: 'dev' }));
+    expect(engine.getAgent('claude-code:b')!.deskIndex).toBe(0);
+    engine.ingest(S('c')('session.start', T0 + 2, { company: 'Vello Suite' }));
+    expect(engine.getAgent('claude-code:c')!.deskIndex).toBe(1);
+    engine.ingest(S('a')('prompt.submit', T0 + 3, { squad: 'dev' }));
+    expect(engine.getAgent('claude-code:a')!.deskIndex).toBe(1);
+  });
+});
+
+it('floorsFromConfig keeps valid, unique company names and the hive flag', async () => {
+  const { floorsFromConfig } = await import('../shared/protocol.ts');
+  expect(floorsFromConfig([{ name: 'Vello Suite', hive: true, path: '/x' }, { name: 'Vello Suite' }, { name: '' }, 'x', null, { name: 'Pixel' }]))
+    .toEqual([{ name: 'Vello Suite', hive: true }, { name: 'Pixel', hive: false }]);
+  expect(floorsFromConfig(undefined)).toEqual([]);
+});

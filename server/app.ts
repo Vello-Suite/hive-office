@@ -21,6 +21,7 @@ import {
   DEFAULT_PORT,
   PROTOCOL_VERSION,
   TOKEN_HEADER,
+  type Floor,
   type NormalizedEvent,
   type ProviderId,
 } from '../shared/protocol.ts';
@@ -75,6 +76,8 @@ export interface StartServerOptions {
   /** Engine tick interval in ms. Default 1000. */
   tickMs?: number;
   logger?: Logger;
+  /** Company floors sent to the UI (config.json `companies`). */
+  floors?: Floor[];
 }
 
 export interface RunningServer {
@@ -317,7 +320,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
     else socket.destroy();
   });
 
-  const hub = createWsHub({ engine, serverVersion: SERVER_VERSION, providers, logger });
+  const hub = createWsHub({ engine, serverVersion: SERVER_VERSION, providers, floors: opts.floors ?? [], logger });
 
   server.on('upgrade', (req: IncomingMessage, socket, head: Buffer) => {
     socket.on('error', () => socket.destroy());

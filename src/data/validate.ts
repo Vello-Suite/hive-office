@@ -7,6 +7,7 @@
 import {
   AGENT_STATES,
   OUTSIDE_COMPANY,
+  floorsFromConfig,
   isProduct,
   isSquad,
   type ActivityEntry,
@@ -147,6 +148,7 @@ export function parseServerMessage(data: unknown): ServerMessage | null {
         protocol: num(raw.protocol) ?? 0,
         serverVersion: str(raw.serverVersion) ?? '',
         providers,
+        floors: floorsFromConfig(raw.floors),
         snapshot,
       };
     }

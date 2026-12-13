@@ -74,6 +74,7 @@ beforeAll(async () => {
     staticDir: staticRoot,
     quiet: true,
     adapters: [testAdapter, throwingAdapter],
+    floors: [{ name: 'Vello Suite', hive: true }, { name: 'Belluz Home', hive: false }],
   });
   port = server.port;
 });
@@ -431,6 +432,7 @@ describe('WebSocket /ws', () => {
       expect(hello.protocol).toBe(1);
       expect(typeof hello.serverVersion).toBe('string');
       expect(hello.providers).toContain('demo');
+      expect(hello.floors).toEqual([{ name: 'Vello Suite', hive: true }, { name: 'Belluz Home', hive: false }]);
       expect(Array.isArray(hello.snapshot.agents)).toBe(true);
 
       const res = await post('/api/events/demo', { v: 1, payload: { kind: 'tool.start', session: 'ws-live', tool: 'Read' } });

@@ -215,6 +215,30 @@ export interface AgentSnapshot {
 /** Floor of sessions opened outside every company folder. */
 export const OUTSIDE_COMPANY = 'outside';
 
+/** Room an agent sits in: each company + squad pair is a full office with its own desks. */
+export function roomKey(a: { company: string; squad: SquadId }): string {
+  return `${a.company}\n${a.squad}`;
+}
+
+/** A company floor from config.json. `hive: true` floors open on the squad map. */
+export interface Floor {
+  name: string;
+  hive: boolean;
+}
+
+/** Floors from the raw config.json `companies` list (invalid entries dropped). */
+export function floorsFromConfig(companies: unknown): Floor[] {
+  if (!Array.isArray(companies)) return [];
+  const out: Floor[] = [];
+  for (const c of companies) {
+    if (typeof c !== 'object' || c === null) continue;
+    const { name, hive } = c as { name?: unknown; hive?: unknown };
+    if (typeof name !== 'string' || !name.trim() || out.some((f) => f.name === name)) continue;
+    out.push({ name: name.slice(0, 80), hive: hive === true });
+  }
+  return out.slice(0, 50);
+}
+
 export interface OfficeSnapshot {
   agents: AgentSnapshot[];
   activity: ActivityEntry[];
@@ -230,6 +254,8 @@ export type ServerMessage =
       serverVersion: string;
       /** Providers with an active adapter on this server. */
       providers: ProviderId[];
+      /** Company floors (config.json order). The outside floor is implicit. */
+      floors: Floor[];
       snapshot: OfficeSnapshot;
     }
   | { type: 'agent.upsert'; agent: AgentSnapshot }
