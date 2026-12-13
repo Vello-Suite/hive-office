@@ -38,6 +38,42 @@ export const AGENT_STATES: readonly AgentState[] = [
   'unknown',
 ] as const;
 
+/**
+ * HIVE squads. A session lands in the room of the squad it opened with
+ * `/open-squad <name>`; a session that opened none stays in the orchestrator's room.
+ */
+export const SQUADS = [
+  'orchestrator',
+  'commercial',
+  'cs',
+  'marketing',
+  'product',
+  'finance',
+  'dev',
+  'infra',
+  'operations',
+  'quality',
+  'intelligence',
+] as const;
+
+export type SquadId = (typeof SQUADS)[number];
+
+export function isSquad(v: unknown): v is SquadId {
+  return typeof v === 'string' && (SQUADS as readonly string[]).includes(v);
+}
+
+/**
+ * Product tag of a Vello session: which product it is working on, taken from the
+ * paths it touches (files, searches, shell commands).
+ */
+export const PRODUCTS = ['hq', 'suite', 'connect'] as const;
+
+export type ProductId = (typeof PRODUCTS)[number];
+
+export function isProduct(v: unknown): v is ProductId {
+  return typeof v === 'string' && (PRODUCTS as readonly string[]).includes(v);
+}
+
 export type NormalizedEventKind =
   | 'session.start'
   | 'session.end'
@@ -100,6 +136,14 @@ export interface NormalizedEvent {
   agentRole?: string;
   /** True for events produced by demo mode or the simulator. Never set by real adapters. */
   simulated?: boolean;
+  /** Squad the session switched to with this event (`/open-squad` or `/close-squad`). */
+  squad?: SquadId;
+  /** Product whose folder this event touched. */
+  product?: ProductId;
+  /** Product of the session folder: the tag of an agent first seen with this event. */
+  sessionProduct?: ProductId;
+  /** Company (floor) whose folder the session was opened in, from config.json; 'outside' when none. */
+  company?: string;
 }
 
 export type ActivityLevel = 'info' | 'success' | 'warning' | 'error';
@@ -160,12 +204,95 @@ export interface AgentSnapshot {
   /** Most recent activity for this agent (newest first, capped). */
   recent: ActivityEntry[];
   simulated: boolean;
+  /** Room of the agent. Subagents take their parent's squad when they start. */
+  squad: SquadId;
+  /** Floor: the company whose folder the session was opened in, or OUTSIDE_COMPANY. */
+  company: string;
+  /** Product tag. Subagents start with their parent's and follow their own work. */
+  product?: ProductId;
+}
+
+/** Floor of sessions opened outside every company folder. */
+export const OUTSIDE_COMPANY = 'outside';
+
+/** Room an agent sits in: each company + squad pair is a full office with its own desks. */
+export function roomKey(a: { company: string; squad: SquadId }): string {
+  return `${a.company}\n${a.squad}`;
+}
+
+/** A company floor from config.json. `hive: true` floors open on the squad map. */
+export interface Floor {
+  name: string;
+  hive: boolean;
+}
+
+/** Floors from the raw config.json `companies` list (invalid entries dropped). */
+export function floorsFromConfig(companies: unknown): Floor[] {
+  if (!Array.isArray(companies)) return [];
+  const out: Floor[] = [];
+  for (const c of companies) {
+    if (typeof c !== 'object' || c === null) continue;
+    const { name, hive } = c as { name?: unknown; hive?: unknown };
+    if (typeof name !== 'string' || !name.trim() || out.some((f) => f.name === name)) continue;
+    out.push({ name: name.slice(0, 80), hive: hive === true });
+  }
+  return out.slice(0, 50);
 }
 
 export interface OfficeSnapshot {
   agents: AgentSnapshot[];
   activity: ActivityEntry[];
   serverTime: number;
+}
+
+/* ------------------------------ Linear board -------------------------------- */
+
+/** Issue on a squad room board (Linear, In Progress / In Review, label group `squad`). */
+export interface BoardIssue {
+  id: string;
+  title: string;
+  url: string;
+  state: string;
+}
+
+/** ok = read from Linear; no-key = no key in the Keychain; error = Linear failed; off = not wired (demo). */
+export type BoardStatus = 'ok' | 'no-key' | 'error' | 'off';
+
+export interface Board {
+  status: BoardStatus;
+  issues: Partial<Record<SquadId, BoardIssue[]>>;
+  updatedAt: number;
+}
+
+export const EMPTY_BOARD: Board = { status: 'off', issues: {}, updatedAt: 0 };
+export const BOARD_MAX_PER_ROOM = 50;
+const BOARD_STATUSES: BoardStatus[] = ['ok', 'no-key', 'error', 'off'];
+
+/** Sanitizes a board from the wire; anything malformed is dropped, never guessed. */
+export function sanitizeBoard(raw: unknown): Board {
+  if (!raw || typeof raw !== 'object') return EMPTY_BOARD;
+  const r = raw as Record<string, unknown>;
+  const status = BOARD_STATUSES.includes(r.status as BoardStatus) ? (r.status as BoardStatus) : 'off';
+  const issues: Board['issues'] = {};
+  const src = r.issues && typeof r.issues === 'object' ? (r.issues as Record<string, unknown>) : {};
+  for (const [squad, list] of Object.entries(src)) {
+    if (!isSquad(squad) || !Array.isArray(list)) continue;
+    const clean = list.map(sanitizeBoardIssue).filter((i): i is BoardIssue => i !== null).slice(0, BOARD_MAX_PER_ROOM);
+    if (clean.length) issues[squad] = clean;
+  }
+  const updatedAt = typeof r.updatedAt === 'number' && Number.isFinite(r.updatedAt) ? r.updatedAt : 0;
+  return { status, issues, updatedAt };
+}
+
+export function sanitizeBoardIssue(raw: unknown): BoardIssue | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const { id, title, url, state } = r;
+  if (typeof id !== 'string' || !/^[A-Z][A-Z0-9]{0,9}-\d{1,7}$/.test(id)) return null;
+  if (typeof title !== 'string' || !title.trim()) return null;
+  if (typeof url !== 'string' || !url.startsWith('https://linear.app/')) return null;
+  if (typeof state !== 'string' || !state.trim()) return null;
+  return { id, title: title.trim().slice(0, 200), url: url.slice(0, 500), state: state.trim().slice(0, 40) };
 }
 
 /* ---------------------------- WebSocket protocol --------------------------- */
@@ -177,8 +304,13 @@ export type ServerMessage =
       serverVersion: string;
       /** Providers with an active adapter on this server. */
       providers: ProviderId[];
+      /** Company floors (config.json order). The outside floor is implicit. */
+      floors: Floor[];
+      /** Linear board per squad room (absent from older servers). */
+      board?: Board;
       snapshot: OfficeSnapshot;
     }
+  | { type: 'board'; board: Board }
   | { type: 'agent.upsert'; agent: AgentSnapshot }
   | { type: 'agent.remove'; key: string }
   | { type: 'activity'; entry: ActivityEntry }

@@ -911,3 +911,101 @@ describe('OfficeEngine — review regressions', () => {
     expect(sub(engine, `s${DESK_COUNT - 1}`).deskIndex).toBe(-1);
   });
 });
+
+describe('OfficeEngine — HIVE squads', () => {
+  it('starts in the orchestrator room and moves when the session switches squad', () => {
+    const { engine, main } = setup();
+    engine.ingest(ev('session.start', T0));
+    expect(main().squad).toBe('orchestrator');
+    engine.ingest(ev('prompt.submit', T0 + 1, { squad: 'dev' }));
+    expect(main().squad).toBe('dev');
+    engine.ingest(ev('tool.start', T0 + 2, { toolName: 'Bash' }));
+    expect(main().squad).toBe('dev');
+    engine.ingest(ev('prompt.submit', T0 + 3, { squad: 'orchestrator' }));
+    expect(main().squad).toBe('orchestrator');
+  });
+
+  it('a subagent takes the squad of the session that launched it', () => {
+    const { engine } = setup();
+    engine.ingest(ev('prompt.submit', T0, { squad: 'infra' }));
+    engine.ingest(ev('subagent.start', T0 + 1, { agentId: 'sub1', agentType: 'Explore' }));
+    expect(engine.getAgent(`${MAIN}:sub1`)!.squad).toBe('infra');
+  });
+});
+
+describe('OfficeEngine — HIVE floors and product tags', () => {
+  it('has no product tag until the work touches one, then follows it', () => {
+    const { engine, main } = setup();
+    engine.ingest(ev('session.start', T0));
+    expect(main().product).toBeUndefined();
+    engine.ingest(ev('tool.start', T0 + 1, { toolName: 'Edit', product: 'suite' }));
+    expect(main().product).toBe('suite');
+    engine.ingest(ev('tool.end', T0 + 2, { toolName: 'Edit' }));
+    expect(main().product).toBe('suite');
+  });
+
+  it('a subagent starts on its parent floor and then follows its own work', () => {
+    const { engine, main } = setup();
+    engine.ingest(ev('tool.start', T0, { toolName: 'Read', product: 'connect' }));
+    engine.ingest(ev('subagent.start', T0 + 1, { agentId: 'sub1' }));
+    expect(engine.getAgent(`${MAIN}:sub1`)!.product).toBe('connect');
+    engine.ingest(ev('tool.start', T0 + 2, { agentId: 'sub1', toolName: 'Read', product: 'suite' }));
+    expect(engine.getAgent(`${MAIN}:sub1`)!.product).toBe('suite');
+    expect(main().product).toBe('connect');
+  });
+});
+
+it('an agent first seen mid-session takes the floor of its session folder, once', () => {
+  let now = T0;
+  const engine = new OfficeEngine({}, () => now);
+  engine.ingest(ev('prompt.submit', T0, { sessionProduct: 'suite' }));
+  expect(engine.getAgent(MAIN)!.product).toBe('suite');
+  engine.ingest(ev('tool.start', T0 + 1, { toolName: 'Read', product: 'connect', sessionProduct: 'suite' }));
+  engine.ingest(ev('prompt.submit', T0 + 2, { sessionProduct: 'suite' }));
+  now = T0 + 2;
+  expect(engine.getAgent(MAIN)!.product).toBe('connect');
+});
+
+it('the floor is the company of the session, outside by default, shared with subagents', () => {
+  const { engine, main } = setup();
+  engine.ingest(ev('session.start', T0));
+  expect(main().company).toBe('outside');
+  engine.ingest(ev('prompt.submit', T0 + 1, { company: 'Belluz Home' }));
+  engine.ingest(ev('subagent.start', T0 + 2, { agentId: 'sub1' }));
+  expect(main().company).toBe('Belluz Home');
+  expect(engine.getAgent(`${MAIN}:sub1`)!.company).toBe('Belluz Home');
+});
+
+describe('OfficeEngine — desks per room', () => {
+  const S = (id: string) => (kind: NormalizedEvent['kind'], ts: number, extra: Partial<NormalizedEvent> = {}): NormalizedEvent =>
+    ({ provider: 'claude-code', kind, ts, sessionId: id, ...extra });
+
+  it('each company + squad room hands out its own desks', () => {
+    const engine = new OfficeEngine({}, () => T0);
+    engine.ingest(S('a')('session.start', T0, { company: 'Vello Suite' }));
+    engine.ingest(S('b')('session.start', T0, { company: 'Vello Suite' }));
+    engine.ingest(S('c')('session.start', T0, { company: 'Belluz Home' }));
+    expect(engine.getAgent('claude-code:a')!.deskIndex).toBe(0);
+    expect(engine.getAgent('claude-code:b')!.deskIndex).toBe(1);
+    expect(engine.getAgent('claude-code:c')!.deskIndex).toBe(0);
+  });
+
+  it('switching squad takes a desk in the new room and frees the old one', () => {
+    const engine = new OfficeEngine({}, () => T0);
+    engine.ingest(S('a')('session.start', T0, { company: 'Vello Suite' }));
+    engine.ingest(S('b')('session.start', T0, { company: 'Vello Suite' }));
+    engine.ingest(S('b')('prompt.submit', T0 + 1, { squad: 'dev' }));
+    expect(engine.getAgent('claude-code:b')!.deskIndex).toBe(0);
+    engine.ingest(S('c')('session.start', T0 + 2, { company: 'Vello Suite' }));
+    expect(engine.getAgent('claude-code:c')!.deskIndex).toBe(1);
+    engine.ingest(S('a')('prompt.submit', T0 + 3, { squad: 'dev' }));
+    expect(engine.getAgent('claude-code:a')!.deskIndex).toBe(1);
+  });
+});
+
+it('floorsFromConfig keeps valid, unique company names and the hive flag', async () => {
+  const { floorsFromConfig } = await import('../shared/protocol.ts');
+  expect(floorsFromConfig([{ name: 'Vello Suite', hive: true, path: '/x' }, { name: 'Vello Suite' }, { name: '' }, 'x', null, { name: 'Pixel' }]))
+    .toEqual([{ name: 'Vello Suite', hive: true }, { name: 'Pixel', hive: false }]);
+  expect(floorsFromConfig(undefined)).toEqual([]);
+});

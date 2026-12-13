@@ -34,6 +34,17 @@ const TOKEN_HEADER = 'x-agent-office-token';
 const PROVIDER = 'claude-code';
 
 const SUBAGENT_TOOLS = new Set(['Agent', 'Task']);
+// Same list as SQUADS in shared/protocol.ts (this script cannot import TypeScript).
+const SQUADS = new Set([
+  'orchestrator', 'commercial', 'cs', 'marketing', 'product', 'finance',
+  'dev', 'infra', 'operations', 'quality', 'intelligence',
+]);
+// Product folders under Projetos/ -> product tag.
+const PRODUCT_FOLDERS = [
+  ['suite', /Projetos[\\/]+Vello(?:\\ | )Suite(?=$|[\\/"'])/],
+  ['connect', /Projetos[\\/]+Vello(?:\\ | )Connect(?=$|[\\/"'])/],
+  ['hq', /Projetos[\\/]+Vello(?:\\ | )HQ(?=$|[\\/"'])/],
+];
 const FILE_TOOLS = new Set(['Read', 'Edit', 'Write', 'NotebookEdit', 'MultiEdit']);
 
 const RE_EVENT = /^[A-Za-z]{1,64}$/;
@@ -89,11 +100,84 @@ export function classifyToolError(error, isInterrupt) {
 }
 
 /**
+ * Squad the session moves to: `/open-squad <name>` opens that room, `/close-squad`
+ * sends it back to the orchestrator. Read from the typed prompt or from the Skill
+ * tool call the model makes. Only the squad name leaves this process.
+ */
+export function detectSquad(raw) {
+  let skill;
+  let args;
+  if (raw.hook_event_name === 'UserPromptSubmit' && typeof raw.prompt === 'string') {
+    const m = /^\s*\/(open-squad|close-squad)(?:\s+(\S+))?/.exec(raw.prompt.slice(0, 200));
+    if (m) [, skill, args] = m;
+  } else if (raw.hook_event_name === 'PreToolUse' && raw.tool_name === 'Skill' && isPlainObject(raw.tool_input)) {
+    skill = raw.tool_input.skill;
+    args = typeof raw.tool_input.args === 'string' ? raw.tool_input.args.trim().split(/\s+/)[0] : undefined;
+  }
+  if (skill === 'close-squad') return 'orchestrator';
+  if (skill === 'open-squad' && SQUADS.has(args)) return args;
+  return undefined;
+}
+
+/** Product whose folder is named first in `text` (e.g. `cd <Suite> && grep ... <HQ>` is the Suite). */
+function productIn(text) {
+  if (typeof text !== 'string') return undefined;
+  let best;
+  for (const [product, re] of PRODUCT_FOLDERS) {
+    const at = text.search(re);
+    if (at >= 0 && (best === undefined || at < best.at)) best = { product, at };
+  }
+  return best?.product;
+}
+
+/**
+ * Product of the session folder, sent with every event. The service only uses it
+ * to tag an agent it has not seen yet (e.g. after a restart): a later prompt from
+ * the HQ must not pull back an agent that is working on the Suite.
+ */
+export function detectSessionProduct(raw) {
+  return productIn(raw.cwd);
+}
+
+/**
+ * Product tag the event moves the agent to, from the paths its tool touches.
+ * Paths and commands are only read here: just the product name leaves this process.
+ */
+export function detectProduct(raw) {
+  if (raw.hook_event_name === 'SessionStart') return productIn(raw.cwd);
+  if (raw.hook_event_name !== 'PreToolUse' || !isPlainObject(raw.tool_input)) return undefined;
+  const i = raw.tool_input;
+  for (const t of [i.file_path, i.notebook_path, i.path, typeof i.command === 'string' ? i.command.slice(0, 4000) : undefined]) {
+    const product = productIn(t);
+    if (product) return product;
+  }
+  return undefined;
+}
+
+/**
+ * Company (floor) of the session: the config.json entry with a folder that holds
+ * the session folder (its SSD folder, its Claude app project folder...), else
+ * 'outside'. Only the company name leaves this process.
+ */
+export function detectCompany(raw, companies = []) {
+  if (typeof raw.cwd !== 'string') return undefined;
+  // macOS may hand out decomposed accents (NFD): compare both sides in NFC.
+  const cwd = raw.cwd.normalize('NFC').replace(/[\\/]+$/, '');
+  for (const c of companies) {
+    for (const p of c.paths) {
+      const root = p.normalize('NFC').replace(/[\\/]+$/, '');
+      if (cwd === root || cwd.startsWith(root + '/') || cwd.startsWith(root + '\\')) return c.name;
+    }
+  }
+  return 'outside';
+}
+
+/**
  * Build the whitelisted payload sent to the local service.
  * Anything not explicitly listed here is dropped.
  *
  * @param {unknown} raw  hook event JSON from Claude Code
- * @param {{ shareFileNames?: boolean }} [options]
+ * @param {{ shareFileNames?: boolean, companies?: { name: string, paths: string[] }[] }} [options]
  * @returns {Record<string, unknown> | null} null when the input is not a usable hook event
  */
 export function sanitizePayload(raw, options = {}) {
@@ -122,6 +206,10 @@ export function sanitizePayload(raw, options = {}) {
   if (typeof raw.is_interrupt === 'boolean') out.is_interrupt = raw.is_interrupt;
   put('model', cleanString(raw.model, 100));
   put('session_title', cleanString(raw.session_title, 80));
+  put('squad', detectSquad(raw));
+  put('product', detectProduct(raw));
+  put('session_product', detectSessionProduct(raw));
+  put('company', cleanString(detectCompany(raw, options.companies), 80));
 
   if (event === 'StopFailure') {
     put('error_kind', matching(raw.error, RE_CATEGORY));
@@ -166,6 +254,37 @@ function readJsonFile(file) {
   }
 }
 
+/**
+ * Last squad of each session, kept in <data dir>/squads/<session_id> so every event carries
+ * it: the service keeps nothing on disk, and after a restart a session goes back to its
+ * room on its next event instead of waiting for the next /open-squad.
+ */
+const SQUAD_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function rememberSquad(dir, payload) {
+  try {
+    const file = path.join(dir, payload.session_id);
+    if (payload.squad) {
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(file, payload.squad);
+      if (Math.random() < 0.05) pruneSquads(dir);
+    } else {
+      const saved = fs.readFileSync(file, 'utf8').trim();
+      if (SQUADS.has(saved)) payload.squad = saved;
+    }
+  } catch {}
+}
+
+function pruneSquads(dir) {
+  const now = Date.now();
+  for (const name of fs.readdirSync(dir)) {
+    try {
+      const file = path.join(dir, name);
+      if (now - fs.statSync(file).mtimeMs > SQUAD_TTL_MS) fs.unlinkSync(file);
+    } catch {}
+  }
+}
+
 function loadConfig() {
   const candidates = [];
   const home = process.env.AGENT_OFFICE_HOME;
@@ -182,7 +301,21 @@ function loadConfig() {
     let port = Number.isInteger(cfg.port) && cfg.port > 0 && cfg.port < 65536 ? cfg.port : 4317;
     const envPort = Number(process.env.AGENT_OFFICE_PORT);
     if (Number.isInteger(envPort) && envPort > 0 && envPort < 65536) port = envPort;
-    return { port, token: cfg.token, shareFileNames: cfg.shareFileNames === true };
+    const companies = Array.isArray(cfg.companies)
+      ? cfg.companies
+          .filter((c) => isPlainObject(c) && typeof c.name === 'string' && c.name.trim())
+          .map((c) => ({
+            name: c.name,
+            // `path` (one folder) or `paths` (several), absolute; `~/` is the home folder.
+            paths: [c.path, ...(Array.isArray(c.paths) ? c.paths : [])]
+              .filter((p) => typeof p === 'string')
+              .map((p) => (p.startsWith('~/') ? path.join(os.homedir(), p.slice(2)) : p))
+              .filter((p) => path.isAbsolute(p)),
+          }))
+          .filter((c) => c.paths.length > 0)
+          .slice(0, 50)
+      : [];
+    return { port, token: cfg.token, shareFileNames: cfg.shareFileNames === true, companies, dataDir: path.dirname(file) };
   }
   return null;
 }
@@ -271,8 +404,9 @@ async function main() {
   }
   const cfg = loadConfig();
   if (!cfg) return debug('no valid config.json found (run "npm run setup")');
-  const payload = sanitizePayload(raw, { shareFileNames: cfg.shareFileNames });
+  const payload = sanitizePayload(raw, { shareFileNames: cfg.shareFileNames, companies: cfg.companies });
   if (!payload) return debug('not a recognizable hook event');
+  rememberSquad(path.join(cfg.dataDir, 'squads'), payload);
   await post(cfg.port, cfg.token, { v: 1, source: 'hook', ts: Date.now(), payload });
 }
 

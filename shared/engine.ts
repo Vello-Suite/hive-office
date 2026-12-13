@@ -15,6 +15,8 @@
 import {
   AGENT_COLORS,
   DESK_COUNT,
+  OUTSIDE_COMPANY,
+  roomKey,
   type ActivityEntry,
   type ActivityLevel,
   type AgentSnapshot,
@@ -199,6 +201,15 @@ export class OfficeEngine {
     if (e.projectPath && !main.projectPath) main.projectPath = e.projectPath;
     if (e.projectName && !main.projectName) main.projectName = e.projectName;
     if (e.model && target === main) main.model = e.model;
+    const roomBefore = roomKey(target);
+    if (e.squad) target.squad = e.squad;
+    if (e.product) target.product = e.product;
+    if (e.company) target.company = e.company;
+    if (roomKey(target) !== roomBefore) {
+      // New room, new office: give back the old desk and take a free one there.
+      target.deskIndex = -1;
+      target.deskIndex = this.pickDesk(roomKey(target));
+    }
     if (target !== main) {
       main.lastEventAt = Math.max(main.lastEventAt, ts);
       // A running subagent means its parent is mid-turn. A SubagentStop is not
@@ -528,8 +539,8 @@ export class OfficeEngine {
       .sort((a, b) => (a.kind === b.kind ? a.createdAt - b.createdAt : a.kind === 'main' ? -1 : 1));
     let any = false;
     for (const a of waiting) {
-      const desk = this.pickDesk();
-      if (desk < 0) break;
+      const desk = this.pickDesk(roomKey(a));
+      if (desk < 0) continue;
       a.deskIndex = desk;
       any = true;
       this.emit({ type: 'agent.upsert', agent: this.clone(a) });
@@ -589,6 +600,7 @@ export class OfficeEngine {
       return a;
     }
     const projectName = e.projectName ?? basename(e.projectPath);
+    const company = e.company ?? OUTSIDE_COMPANY;
     a = {
       key,
       provider: e.provider,
@@ -598,7 +610,7 @@ export class OfficeEngine {
       name: (!e.agentId && e.agentName) || this.pickName(key),
       role: (!e.agentId && e.agentRole) || defaultRole(e.provider),
       color: this.pickColor(key),
-      deskIndex: this.pickDesk(),
+      deskIndex: this.pickDesk(roomKey({ company, squad: 'orchestrator' })),
       state: 'unknown',
       stateSince: 0,
       stateReason: 'created',
@@ -611,6 +623,9 @@ export class OfficeEngine {
       errorCount: 0,
       recent: [],
       simulated: Boolean(e.simulated),
+      squad: 'orchestrator',
+      company,
+      product: e.product ?? e.sessionProduct,
     };
     this.agents.set(key, a);
     return a;
@@ -647,7 +662,7 @@ export class OfficeEngine {
       name: e.agentName || this.pickName(key),
       role: e.agentRole || e.agentType || pending?.subagentType || 'subagent',
       color: this.pickColor(key),
-      deskIndex: this.pickDesk(),
+      deskIndex: this.pickDesk(roomKey(main)),
       state: 'unknown',
       stateSince: 0,
       stateReason: 'created',
@@ -660,13 +675,17 @@ export class OfficeEngine {
       errorCount: 0,
       recent: [],
       simulated: Boolean(e.simulated),
+      squad: main.squad,
+      company: main.company,
+      product: e.product ?? main.product,
     };
     this.agents.set(key, a);
     return a;
   }
 
-  private pickDesk(): number {
-    const used = new Set([...this.agents.values()].map((a) => a.deskIndex));
+  /** Lowest free desk in a room (each room is a full office), or -1 (lounge). */
+  private pickDesk(room: string): number {
+    const used = new Set([...this.agents.values()].filter((a) => roomKey(a) === room).map((a) => a.deskIndex));
     for (let i = 0; i < this.options.deskCount; i++) if (!used.has(i)) return i;
     return -1;
   }

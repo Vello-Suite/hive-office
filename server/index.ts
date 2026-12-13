@@ -11,6 +11,7 @@ import { configPath, ensureConfig, effectivePort } from '../scripts/lib/paths.mj
 import { portBusyMessage, probeAgentOffice } from '../scripts/lib/preflight.mjs';
 import { defaultStaticDir, startServer, type RunningServer } from './app.ts';
 import { isLoopbackBindHost, normalizeAllowedHost } from './core/security.ts';
+import { floorsFromConfig } from '../shared/protocol.ts';
 import { SERVER_VERSION } from './version.ts';
 
 interface CliOptions {
@@ -154,7 +155,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  let cfg: { host?: string; port: number; token: string };
+  let cfg: { host?: string; port: number; token: string; companies?: unknown };
   try {
     cfg = ensureConfig();
   } catch (err) {
@@ -173,6 +174,8 @@ async function main(): Promise<void> {
       port,
       host,
       token: cfg.token,
+      floors: floorsFromConfig(cfg.companies),
+      linearBoard: true,
       staticDir,
       quiet: opts.quiet,
       verbose: opts.verbose,

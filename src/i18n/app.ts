@@ -10,6 +10,32 @@ import type { Messages } from './index.ts';
  */
 export const appMessages: Messages = {
   en: {
+    /* HIVE floors and rooms */
+    'hive.floor.label': 'Floors',
+    'hive.floor.outside': 'Outside the HIVE',
+    'hive.floor.waiting': '{count} waiting for you',
+    'hive.plan.label': 'Squad map',
+    'hive.plan.back': 'Map',
+    'hive.room.empty': 'Nobody here',
+    'hive.board.label': 'Linear board',
+    'hive.board.open': 'Board ({count})',
+    'hive.board.empty': 'No issue in progress',
+    'hive.board.close': 'Close',
+    'hive.board.more': '+{count} more',
+    'hive.board.noKey': 'Linear board off: no key in the Keychain (service hive-office-linear).',
+    'hive.board.error': 'Linear board could not be read; showing the last list.',
+    'hive.squad.orchestrator': 'Orchestrator',
+    'hive.squad.commercial': 'Sales',
+    'hive.squad.cs': 'Customer success',
+    'hive.squad.marketing': 'Marketing',
+    'hive.squad.product': 'Product',
+    'hive.squad.finance': 'Finance',
+    'hive.squad.dev': 'Dev',
+    'hive.squad.infra': 'Infra',
+    'hive.squad.operations': 'Operations',
+    'hive.squad.quality': 'Quality',
+    'hive.squad.intelligence': 'Intelligence',
+
     /* generic */
     'app.close': 'Close',
     'app.copied': 'Copied',
@@ -245,6 +271,32 @@ export const appMessages: Messages = {
   },
 
   'pt-BR': {
+    /* HIVE floors and rooms */
+    'hive.floor.label': 'Andares',
+    'hive.floor.outside': 'Fora do HIVE',
+    'hive.floor.waiting': '{count} esperando você',
+    'hive.plan.label': 'Planta dos squads',
+    'hive.plan.back': 'Planta',
+    'hive.room.empty': 'Ninguém aqui',
+    'hive.board.label': 'Mural do Linear',
+    'hive.board.open': 'Mural ({count})',
+    'hive.board.empty': 'Nenhuma issue em andamento',
+    'hive.board.close': 'Fechar',
+    'hive.board.more': '+{count} outras',
+    'hive.board.noKey': 'Mural do Linear desligado: sem chave no Keychain (serviço hive-office-linear).',
+    'hive.board.error': 'Não deu para ler o Linear; mostrando a última lista.',
+    'hive.squad.orchestrator': 'Orquestração',
+    'hive.squad.commercial': 'Comercial',
+    'hive.squad.cs': 'Sucesso do cliente',
+    'hive.squad.marketing': 'Marketing',
+    'hive.squad.product': 'Produto',
+    'hive.squad.finance': 'Financeiro',
+    'hive.squad.dev': 'Dev',
+    'hive.squad.infra': 'Infra',
+    'hive.squad.operations': 'Operações',
+    'hive.squad.quality': 'Qualidade',
+    'hive.squad.intelligence': 'Inteligência',
+
     /* generic */
     'app.close': 'Fechar',
     'app.copied': 'Copiado',

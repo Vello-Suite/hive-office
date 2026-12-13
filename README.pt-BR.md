@@ -192,6 +192,44 @@ Veja [docs/privacy.md](docs/privacy.md) e [SECURITY.md](SECURITY.md).
 `shareFileNames: true` (opcional) envia também o **nome** dos arquivos usados por `Read`, `Edit`,
 `MultiEdit`, `Write` e `NotebookEdit` (ex.: `app.ts`, nunca a pasta).
 
+### Andares e salas do HIVE
+
+Adicione `companies` para separar o escritório em um andar por empresa. A sessão vai para o
+andar cuja pasta contém o diretório de trabalho dela (vale a primeira que bater); as outras vão
+para o andar "Fora do HIVE". Só o nome da empresa sai do hook, nunca o caminho.
+
+```json
+{
+  "companies": [
+    { "name": "Acme", "hive": true, "path": "~/Projetos/Acme" },
+    { "name": "Freela", "paths": ["~/Projetos/Freela", "/Volumes/Trabalho/Freela"] }
+  ]
+}
+```
+
+| Campo | Significado |
+| --- | --- |
+| `name` | Nome do andar na barra de andares |
+| `path` / `paths` | Uma pasta ou várias, caminho absoluto ou começando com `~/` |
+| `hive: true` | O andar abre na planta de salas (dez salas em volta do orquestrador); sem ele, abre direto no escritório 3D |
+
+A sala vem do squad da sessão (`/open-squad <nome>`) e fica guardada por 7 dias por sessão, então
+sobrevive a um reinício do serviço.
+
+### Mural do Linear (opcional)
+
+Nos andares HIVE cada sala pode listar as issues do Linear em In Progress / In Review que têm um
+rótulo do grupo `squad` (nome do rótulo = id do squad, ex.: `dev`). O serviço lê uma chave pessoal
+da API do Linear **só de leitura** no Keychain do macOS a cada minuto; sem chave, sem mural, e a
+planta avisa. Guarde a chave sem ela passar pelo histórico do terminal:
+
+```sh
+security add-generic-password -U -s hive-office-linear -a linear -w
+```
+
+O comando pede a chave duas vezes. Para desligar o mural, revogue a chave no Linear
+(Settings → Security & access).
+
 | Variável de ambiente | Efeito |
 | --- | --- |
 | `AGENT_OFFICE_PORT` | Troca a porta (hook e serviço — defina também onde o Claude Code é iniciado) |

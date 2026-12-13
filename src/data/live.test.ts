@@ -60,6 +60,8 @@ function agent(key: string, over: Partial<AgentSnapshot> = {}): AgentSnapshot {
     errorCount: 0,
     recent: [],
     simulated: false,
+    squad: 'orchestrator',
+    company: 'outside',
     ...over,
   };
 }
@@ -70,6 +72,7 @@ function hello(agents: AgentSnapshot[]): ServerMessage {
     protocol: 1,
     serverVersion: '0.1.0',
     providers: ['claude-code'],
+    floors: [],
     snapshot: { agents, activity: [], serverTime: Date.now() },
   };
 }

@@ -5,7 +5,7 @@
  *  - the app shell (src/app/*): reads everything, dispatches UI actions
  */
 import { create } from 'zustand';
-import type { ActivityEntry, AgentSnapshot, OfficeSnapshot, ProviderId } from '../../shared/protocol.ts';
+import type { ActivityEntry, AgentSnapshot, Board, Floor, OfficeSnapshot, ProviderId, SquadId } from '../../shared/protocol.ts';
 
 export type DataMode = 'live' | 'demo';
 export type ConnectionStatus = 'idle' | 'connecting' | 'open' | 'reconnecting' | 'offline';
@@ -22,6 +22,10 @@ export interface ConnectionInfo {
   attempts: number;
   serverVersion?: string;
   providers: ProviderId[];
+  /** Company floors from the service (live mode). Empty in demo mode. */
+  floors?: Floor[];
+  /** Linear board per squad room (live mode). */
+  board?: Board;
 }
 
 export interface Settings {
@@ -38,6 +42,10 @@ export interface Settings {
 export interface Filters {
   project: string | null;
   session: string | null;
+  /** Floor on screen (company name or OUTSIDE_COMPANY); null shows every agent. */
+  floor?: string | null;
+  /** Room on screen inside a hive floor; null on the squad map. */
+  room?: SquadId | null;
 }
 
 export type CameraCommandType =
@@ -71,6 +79,8 @@ export interface OfficeStore {
   filters: Filters;
   settings: Settings;
   cameraCommand: CameraCommand | null;
+  /** Linear board list of the current room is open. */
+  boardOpen: boolean;
 
   // data source actions
   setConnection: (patch: Partial<ConnectionInfo>) => void;
@@ -86,6 +96,7 @@ export interface OfficeStore {
   hover: (key: string | null) => void;
   setFilters: (patch: Partial<Filters>) => void;
   updateSettings: (patch: Partial<Settings>) => void;
+  setBoardOpen: (open: boolean) => void;
   camera: (type: CameraCommandType) => void;
   /** Frame an agent once with the camera (no follow). */
   focus: (key: string) => void;
@@ -171,7 +182,9 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
   filters: { project: null, session: null },
   settings: typeof window === 'undefined' ? DEFAULT_SETTINGS : loadSettings(),
   cameraCommand: null,
+  boardOpen: false,
 
+  setBoardOpen: (open) => set({ boardOpen: open }),
   setConnection: (patch) => set((s) => ({ connection: { ...s.connection, ...patch } })),
 
   applySnapshot: (snapshot) =>
@@ -235,8 +248,10 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
   focus: (key) => set((s) => ({ cameraCommand: { type: 'focus', key, nonce: (s.cameraCommand?.nonce ?? 0) + 1 } })),
 }));
 
-/** True when an agent passes the current project/session filters. */
+/** True when an agent passes the current floor/room/project/session filters. */
 export function matchesFilters(agent: AgentSnapshot, filters: Filters): boolean {
+  if (filters.floor && agent.company !== filters.floor) return false;
+  if (filters.room && agent.squad !== filters.room) return false;
   if (filters.project && agent.projectName !== filters.project) return false;
   if (filters.session && agent.sessionId !== filters.session) return false;
   return true;

@@ -337,3 +337,125 @@ describe('fixture replay: real Claude Code 2.1.336 session with 3 parallel subag
     }
   });
 });
+
+describe('HIVE squad signal', () => {
+  const prompt = (text: string) =>
+    sanitizePayload({ session_id: SID, hook_event_name: 'UserPromptSubmit', prompt: text });
+  const skill = (name: string, args?: string) =>
+    sanitizePayload({ session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'Skill', tool_input: { skill: name, args } });
+
+  it('reads the squad from a typed /open-squad and never forwards the prompt', () => {
+    const s = prompt('/open-squad dev  e depois revisa o PR');
+    expect(s?.squad).toBe('dev');
+    expect(JSON.stringify(s)).not.toContain('revisa');
+  });
+
+  it('reads the squad from the Skill tool call', () => {
+    expect(skill('open-squad', 'infra')?.squad).toBe('infra');
+    expect(skill('open-squad', ' marketing extra ')?.squad).toBe('marketing');
+  });
+
+  it('/close-squad sends the session back to the orchestrator', () => {
+    expect(prompt('/close-squad dev')?.squad).toBe('orchestrator');
+    expect(skill('close-squad', 'dev')?.squad).toBe('orchestrator');
+  });
+
+  it('ignores unknown squads, other skills and prompts that only mention the command', () => {
+    expect(prompt('/open-squad hacker')?.squad).toBeUndefined();
+    expect(prompt('roda o /open-squad dev')?.squad).toBeUndefined();
+    expect(skill('start-issue', 'dev')?.squad).toBeUndefined();
+    expect(sanitizePayload({ session_id: SID, hook_event_name: 'PostToolUse', tool_name: 'Skill', tool_input: { skill: 'open-squad', args: 'dev' } })?.squad).toBeUndefined();
+  });
+
+  it('the adapter validates the squad again', () => {
+    expect(one({ hook_event_name: 'UserPromptSubmit', session_id: SID, squad: 'cs' }).squad).toBe('cs');
+    expect(one({ hook_event_name: 'UserPromptSubmit', session_id: SID, squad: 'root' }).squad).toBeUndefined();
+  });
+});
+
+describe('HIVE product tag', () => {
+  const root = '/Volumes/SSD Externo/Vello Suite/Projetos';
+  const tool = (tool_name: string, tool_input: Record<string, unknown>) =>
+    sanitizePayload({ session_id: SID, hook_event_name: 'PreToolUse', tool_name, tool_input, cwd: `${root}/Vello HQ` });
+
+  it('takes the floor from the paths a tool touches, never forwarding them', () => {
+    const s = tool('Edit', { file_path: `${root}/Vello Suite/src/app.ts` });
+    expect(s?.product).toBe('suite');
+    expect(JSON.stringify(s)).not.toContain('app.ts');
+    expect(tool('Grep', { path: `${root}/Vello Connect/src` })?.product).toBe('connect');
+    expect(tool('Read', { file_path: `${root}/Vello HQ/CLAUDE.md` })?.product).toBe('hq');
+  });
+
+  it('a shell command goes to the folder it names first', () => {
+    expect(tool('Bash', { command: `cd "${root}/Vello Connect" && cat "${root}/Vello HQ/x"` })?.product).toBe('connect');
+    expect(tool('Bash', { command: `ls "${root}/Vello HQ" "${root}/Vello Suite"` })?.product).toBe('hq');
+  });
+
+  it('the outer "Vello Suite" folder and unrelated folders are not a product', () => {
+    expect(tool('Bash', { command: `cd "${root}/hive-office" && npm test` })?.product).toBeUndefined();
+    expect(tool('Read', { file_path: `${root}/Vello Suite Backup/a.md` })?.product).toBeUndefined();
+  });
+
+  it('the session folder only counts on SessionStart', () => {
+    const cwd = `${root}/Vello Connect`;
+    expect(sanitizePayload({ session_id: SID, hook_event_name: 'SessionStart', cwd })?.product).toBe('connect');
+    expect(sanitizePayload({ session_id: SID, hook_event_name: 'UserPromptSubmit', cwd, prompt: 'oi' })?.product).toBeUndefined();
+  });
+});
+
+it('matches a path with an escaped space', () => {
+  const s = sanitizePayload({ session_id: SID, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'ls /x/Projetos/Vello\\ Connect/src' } });
+  expect(s?.product).toBe('connect');
+});
+
+it('sends the session folder product with every event', () => {
+  expect(sanitizePayload({ session_id: SID, hook_event_name: 'Stop', cwd: '/x/Projetos/Vello Suite' })?.session_product).toBe('suite');
+  expect(sanitizePayload({ session_id: SID, hook_event_name: 'Stop', cwd: '/x/elsewhere' })?.session_product).toBeUndefined();
+  expect(one({ hook_event_name: 'Stop', session_id: SID, session_product: 'connect' }).sessionProduct).toBe('connect');
+});
+
+describe('HIVE company floor', () => {
+  const companies = [
+    { name: 'Vello Suite', paths: ['/Volumes/SSD/Vello Suite'] },
+    { name: 'Pixel Agência DIgital', paths: ['/Volumes/SSD/Pixel Agência DIgital/', '/Users/me/Claude/Projects/Pixel Agência Digital'] },
+  ];
+  const at = (cwd: string) => sanitizePayload({ session_id: SID, hook_event_name: 'Stop', cwd }, { companies })?.company;
+
+  it('takes the company whose folder holds the session folder', () => {
+    expect(at('/Volumes/SSD/Vello Suite/Projetos/Vello HQ')).toBe('Vello Suite');
+    expect(at('/Volumes/SSD/Vello Suite')).toBe('Vello Suite');
+    expect(at('/Volumes/SSD/Pixel Agência DIgital/Comercial')).toBe('Pixel Agência DIgital');
+    expect(at('/Volumes/SSD/Pixel Agência DIgital/Comercial'.normalize('NFD'))).toBe('Pixel Agência DIgital');
+    expect(at('/Users/me/Claude/Projects/Pixel Agência Digital')).toBe('Pixel Agência DIgital');
+  });
+
+  it('a sibling folder with the same prefix or any other folder is outside', () => {
+    expect(at('/Volumes/SSD/Vello Suite Backup')).toBe('outside');
+    expect(at('/Users/me/Downloads')).toBe('outside');
+    expect(sanitizePayload({ session_id: SID, hook_event_name: 'Stop', cwd: '/x' })?.company).toBe('outside');
+  });
+
+  it('the adapter keeps the company name', () => {
+    expect(one({ hook_event_name: 'Stop', session_id: SID, company: 'Belluz Home' }).company).toBe('Belluz Home');
+  });
+});
+
+it('remembers the squad of a session across events', async () => {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { rememberSquad } = await import('../integrations/claude-code/hook.mjs');
+  const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'hive-squads-')), 'squads');
+  const first: Record<string, unknown> = { session_id: SID, squad: 'dev' };
+  rememberSquad(dir, first);
+  const later: Record<string, unknown> = { session_id: SID };
+  rememberSquad(dir, later);
+  expect(later.squad).toBe('dev');
+  const other: Record<string, unknown> = { session_id: 'another-session' };
+  rememberSquad(dir, other);
+  expect(other.squad).toBeUndefined();
+  fs.writeFileSync(path.join(dir, 'tampered'), 'root');
+  const tampered: Record<string, unknown> = { session_id: 'tampered' };
+  rememberSquad(dir, tampered);
+  expect(tampered.squad).toBeUndefined();
+});

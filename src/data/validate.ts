@@ -6,6 +6,11 @@
  */
 import {
   AGENT_STATES,
+  OUTSIDE_COMPANY,
+  floorsFromConfig,
+  sanitizeBoard,
+  isProduct,
+  isSquad,
   type ActivityEntry,
   type ActivityLevel,
   type AgentSnapshot,
@@ -106,6 +111,9 @@ export function sanitizeAgent(raw: unknown): AgentSnapshot | null {
     lastError,
     recent,
     simulated: raw.simulated === true,
+    squad: isSquad(raw.squad) ? raw.squad : 'orchestrator',
+    company: str(raw.company) ?? OUTSIDE_COMPANY,
+    product: isProduct(raw.product) ? raw.product : undefined,
   };
 }
 
@@ -141,6 +149,8 @@ export function parseServerMessage(data: unknown): ServerMessage | null {
         protocol: num(raw.protocol) ?? 0,
         serverVersion: str(raw.serverVersion) ?? '',
         providers,
+        floors: floorsFromConfig(raw.floors),
+        board: sanitizeBoard(raw.board),
         snapshot,
       };
     }
@@ -156,6 +166,8 @@ export function parseServerMessage(data: unknown): ServerMessage | null {
       const entry = sanitizeActivity(raw.entry);
       return entry ? { type: 'activity', entry } : null;
     }
+    case 'board':
+      return { type: 'board', board: sanitizeBoard(raw.board) };
     case 'pong':
       return { type: 'pong', serverTime: num(raw.serverTime) ?? 0 };
     default:
