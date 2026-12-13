@@ -119,29 +119,41 @@ export function detectSquad(raw) {
   return undefined;
 }
 
+/** Product whose folder is named first in `text` (e.g. `cd <Suite> && grep ... <HQ>` is the Suite). */
+function productIn(text) {
+  if (typeof text !== 'string') return undefined;
+  let best;
+  for (const [product, re] of PRODUCT_FOLDERS) {
+    const at = text.search(re);
+    if (at >= 0 && (best === undefined || at < best.at)) best = { product, at };
+  }
+  return best?.product;
+}
+
 /**
- * Product (floor) the event is working on. Paths and commands are only read here:
- * just 'hq', 'suite', 'connect' or 'outside' leaves this process. The session folder only
- * counts on SessionStart, otherwise every prompt from the HQ would pull the agent back.
+ * Floor of the session folder, sent with every event. The service only uses it
+ * to place an agent it has not seen yet (e.g. after a restart): a later prompt
+ * from the HQ must not pull back an agent that is working on the Suite.
+ * Outside the product folders it is not a HIVE session.
+ */
+export function detectSessionProduct(raw) {
+  if (typeof raw.cwd !== 'string') return undefined;
+  return productIn(raw.cwd) ?? 'outside';
+}
+
+/**
+ * Floor the event moves the agent to, from the paths its tool touches. Paths and
+ * commands are only read here: just the product name leaves this process.
+ * A session opened outside the products stays outside.
  */
 export function detectProduct(raw) {
-  // Every event carries the session folder: outside the products it is not a HIVE session.
-  if (typeof raw.cwd === 'string' && !PRODUCT_FOLDERS.some(([, re]) => re.test(raw.cwd))) return 'outside';
-  const texts = [];
-  if (raw.hook_event_name === 'SessionStart') texts.push(raw.cwd);
-  if (raw.hook_event_name === 'PreToolUse' && isPlainObject(raw.tool_input)) {
-    const i = raw.tool_input;
-    texts.push(i.file_path, i.notebook_path, i.path, typeof i.command === 'string' ? i.command.slice(0, 4000) : undefined);
-  }
-  for (const t of texts) {
-    if (typeof t !== 'string') continue;
-    // The folder named first wins (e.g. `cd <Suite> && grep ... <HQ>` works on the Suite).
-    let best;
-    for (const [product, re] of PRODUCT_FOLDERS) {
-      const at = t.search(re);
-      if (at >= 0 && (best === undefined || at < best.at)) best = { product, at };
-    }
-    if (best) return best.product;
+  if (detectSessionProduct(raw) === 'outside') return 'outside';
+  if (raw.hook_event_name === 'SessionStart') return productIn(raw.cwd);
+  if (raw.hook_event_name !== 'PreToolUse' || !isPlainObject(raw.tool_input)) return undefined;
+  const i = raw.tool_input;
+  for (const t of [i.file_path, i.notebook_path, i.path, typeof i.command === 'string' ? i.command.slice(0, 4000) : undefined]) {
+    const product = productIn(t);
+    if (product) return product;
   }
   return undefined;
 }
@@ -182,6 +194,7 @@ export function sanitizePayload(raw, options = {}) {
   put('session_title', cleanString(raw.session_title, 80));
   put('squad', detectSquad(raw));
   put('product', detectProduct(raw));
+  put('session_product', detectSessionProduct(raw));
 
   if (event === 'StopFailure') {
     put('error_kind', matching(raw.error, RE_CATEGORY));

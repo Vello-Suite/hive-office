@@ -141,6 +141,8 @@ export interface NormalizedEvent {
   squad?: SquadId;
   /** Product whose folder this event touched. */
   product?: ProductId;
+  /** Product of the session folder: the floor of an agent first seen with this event. */
+  sessionProduct?: ProductId;
 }
 
 export type ActivityLevel = 'info' | 'success' | 'warning' | 'error';

@@ -954,3 +954,14 @@ describe('OfficeEngine — HIVE floors', () => {
     expect(main().product).toBe('connect');
   });
 });
+
+it('an agent first seen mid-session takes the floor of its session folder, once', () => {
+  let now = T0;
+  const engine = new OfficeEngine({}, () => now);
+  engine.ingest(ev('prompt.submit', T0, { sessionProduct: 'suite' }));
+  expect(engine.getAgent(MAIN)!.product).toBe('suite');
+  engine.ingest(ev('tool.start', T0 + 1, { toolName: 'Read', product: 'connect', sessionProduct: 'suite' }));
+  engine.ingest(ev('prompt.submit', T0 + 2, { sessionProduct: 'suite' }));
+  now = T0 + 2;
+  expect(engine.getAgent(MAIN)!.product).toBe('connect');
+});

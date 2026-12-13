@@ -418,3 +418,9 @@ it('a session opened outside the product folders stays on the outside floor', ()
   expect(sanitizePayload({ session_id: SID, hook_event_name: 'UserPromptSubmit', cwd, prompt: 'oi' })?.product).toBe('outside');
   expect(sanitizePayload({ session_id: SID, hook_event_name: 'Stop', cwd: '/x/Projetos/Vello HQ' })?.product).toBeUndefined();
 });
+
+it('sends the session folder floor with every event', () => {
+  expect(sanitizePayload({ session_id: SID, hook_event_name: 'Stop', cwd: '/x/Projetos/Vello Suite' })?.session_product).toBe('suite');
+  expect(sanitizePayload({ session_id: SID, hook_event_name: 'Stop', cwd: '/x/elsewhere' })?.session_product).toBe('outside');
+  expect(one({ hook_event_name: 'Stop', session_id: SID, session_product: 'connect' }).sessionProduct).toBe('connect');
+});

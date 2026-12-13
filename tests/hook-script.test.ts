@@ -143,6 +143,7 @@ describe('integrations/claude-code/hook.mjs (spawned)', () => {
       tool_use_id: 'toolu_01EUAk1YFzk1W1oirxA5B7Se',
       permission_mode: 'default',
       product: 'outside',
+      session_product: 'outside',
       tool_detail: { description: 'Read a.txt content', subagent_type: 'general-purpose' },
     });
     expect(JSON.stringify(req.body)).not.toContain('TOP SECRET');

@@ -155,6 +155,7 @@ export function normalizeClaudeCode(body: unknown, receivedAt: number): Normaliz
 
     if (isSquad(p.squad)) ev.squad = p.squad;
     if (isProduct(p.product)) ev.product = p.product;
+    if (isProduct(p.session_product)) ev.sessionProduct = p.session_product;
 
     if (env.simulated) ev.simulated = true;
     return [ev];

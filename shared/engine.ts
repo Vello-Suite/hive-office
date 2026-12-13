@@ -614,7 +614,7 @@ export class OfficeEngine {
       recent: [],
       simulated: Boolean(e.simulated),
       squad: 'orchestrator',
-      product: e.product ?? 'hq',
+      product: e.product ?? e.sessionProduct ?? 'hq',
     };
     this.agents.set(key, a);
     return a;
