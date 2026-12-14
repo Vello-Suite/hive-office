@@ -179,6 +179,25 @@ export class OfficeEngine {
     this.waitingForChild.clear();
   }
 
+  /**
+   * Bring back main agents saved before a restart, so an idle session does not vanish until
+   * its next event. Subagents, disconnected, simulated and long-inactive sessions are skipped;
+   * an agent already seen since the start wins over the saved copy.
+   */
+  restore(saved: AgentSnapshot[]): void {
+    const now = this.now();
+    for (const s of saved) {
+      if (s.kind !== 'main' || s.state === 'disconnected' || s.simulated || this.agents.has(s.key)) continue;
+      if (this.options.inactiveRemoveMs > 0 && now - s.lastEventAt >= this.options.inactiveRemoveMs) continue;
+      const a = this.clone(s);
+      const room = roomKey(a);
+      const taken = [...this.agents.values()].some((o) => roomKey(o) === room && o.deskIndex === a.deskIndex);
+      if (a.deskIndex < 0 || a.deskIndex >= this.options.deskCount || taken) a.deskIndex = this.pickDesk(room);
+      this.agents.set(a.key, a);
+      this.emit({ type: 'agent.upsert', agent: this.clone(a) });
+    }
+  }
+
   /* ------------------------------------------------------------------------ */
 
   ingest(ev: NormalizedEvent): void {

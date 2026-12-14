@@ -176,6 +176,7 @@ async function main(): Promise<void> {
       token: cfg.token,
       floors: floorsFromConfig(cfg.companies),
       linearBoard: true,
+      agentsFile: path.join(path.dirname(configPath()), 'agents.json'),
       staticDir,
       quiet: opts.quiet,
       verbose: opts.verbose,
