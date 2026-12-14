@@ -45,6 +45,9 @@ const PRODUCT_FOLDERS = [
   ['connect', /Projetos[\\/]+Vello(?:\\ | )Connect(?=$|[\\/"'])/],
   ['hq', /Projetos[\\/]+Vello(?:\\ | )HQ(?=$|[\\/"'])/],
 ];
+// Squad that owns each product folder (HIVE memory/company.md): the room of a session that
+// never ran /open-squad. Not saved, so a later /open-squad or /close-squad still wins.
+const PRODUCT_SQUAD = { suite: 'dev', connect: 'dev', hq: 'orchestrator' };
 const FILE_TOOLS = new Set(['Read', 'Edit', 'Write', 'NotebookEdit', 'MultiEdit']);
 
 const RE_EVENT = /^[A-Za-z]{1,64}$/;
@@ -269,8 +272,9 @@ export function rememberSquad(dir, payload) {
       fs.writeFileSync(file, payload.squad);
       if (Math.random() < 0.05) pruneSquads(dir);
     } else {
-      const saved = fs.readFileSync(file, 'utf8').trim();
+      const saved = fs.existsSync(file) ? fs.readFileSync(file, 'utf8').trim() : '';
       if (SQUADS.has(saved)) payload.squad = saved;
+      else if (PRODUCT_SQUAD[payload.session_product]) payload.squad = PRODUCT_SQUAD[payload.session_product];
     }
   } catch {}
 }

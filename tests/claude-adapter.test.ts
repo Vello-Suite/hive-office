@@ -458,4 +458,15 @@ it('remembers the squad of a session across events', async () => {
   const tampered: Record<string, unknown> = { session_id: 'tampered' };
   rememberSquad(dir, tampered);
   expect(tampered.squad).toBeUndefined();
+  // Without /open-squad, the product folder picks the room; /open-squad still wins later.
+  const suite: Record<string, unknown> = { session_id: 'in-suite', session_product: 'suite' };
+  rememberSquad(dir, suite);
+  expect(suite.squad).toBe('dev');
+  const hq: Record<string, unknown> = { session_id: 'in-hq', session_product: 'hq' };
+  rememberSquad(dir, hq);
+  expect(hq.squad).toBe('orchestrator');
+  rememberSquad(dir, { session_id: 'in-suite', squad: 'infra' });
+  const again: Record<string, unknown> = { session_id: 'in-suite', session_product: 'suite' };
+  rememberSquad(dir, again);
+  expect(again.squad).toBe('infra');
 });
