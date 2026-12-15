@@ -128,9 +128,13 @@ function banner(running: RunningServer, opts: CliOptions, uiBuilt: boolean): str
     '',
   ];
   if (isLoopbackBindHost(running.host)) {
-    lines.push('  Listening on loopback only. Nothing leaves this machine.');
+    lines.push(running.chatEnabled ? '  Listening on loopback only.' : '  Listening on loopback only. Nothing leaves this machine.');
   } else {
     lines.push(`  WARNING: listening on ${running.host} (--allow-remote). Other devices on your network can reach it.`);
+  }
+  if (running.chatEnabled) {
+    lines.push('  Agent chat: ON. Messages you type in the office are answered by a read-only copy of the');
+    lines.push('  agent\'s Claude Code session (sent to Claude like anything you type in your terminal).');
   }
   if (!uiBuilt) lines.push('  Note: the web UI is not built yet. Run "npm run build" (or use "npm start").');
   if (opts.verbose) lines.push('  Verbose: logging event kinds and counts (never contents).');
@@ -155,7 +159,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  let cfg: { host?: string; port: number; token: string; companies?: unknown };
+  let cfg: { host?: string; port: number; token: string; companies?: unknown; chat?: unknown };
   try {
     cfg = ensureConfig();
   } catch (err) {
@@ -183,6 +187,7 @@ async function main(): Promise<void> {
       allowRemote: opts.allowRemote,
       allowedHosts: opts.allowedHosts,
       devMode: opts.devMode,
+      chat: cfg.chat === true,
     });
   } catch (err) {
     const e = err as NodeJS.ErrnoException;

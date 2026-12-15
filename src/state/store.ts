@@ -69,6 +69,28 @@ export interface CameraCommand {
   nonce: number;
 }
 
+/**
+ * How the office is viewed:
+ *  - overview:    the isometric diorama (default)
+ *  - firstPerson: walking around as "VOCÊ" (WASD + mouse)
+ *  - agentView:   looking through an agent's eyes at its monitor (`viewAgentKey`)
+ */
+export type ViewMode = 'overview' | 'firstPerson' | 'agentView';
+
+/** One line of an agent side chat (see src/data/chat.ts). */
+export interface ChatMessage {
+  id: string;
+  role: 'user' | 'agent';
+  text: string;
+  ts: number;
+  /** Agent reply still streaming ("typing"). */
+  pending?: boolean;
+  /** i18n key of an error shown instead of / after the text. */
+  error?: string;
+  /** Reply simulated by demo mode (not a real agent). */
+  demo?: boolean;
+}
+
 export interface OfficeStore {
   connection: ConnectionInfo;
   agents: Record<string, AgentSnapshot>;
@@ -81,6 +103,17 @@ export interface OfficeStore {
   cameraCommand: CameraCommand | null;
   /** Linear board list of the current room is open. */
   boardOpen: boolean;
+  viewMode: ViewMode;
+  /** Agent whose eyes the camera uses in 'agentView'. */
+  viewAgentKey: string | null;
+  /** Agent close enough to the player to interact with (first person), or null. */
+  nearbyKey: string | null;
+  /** True while the first-person view captures the mouse (pointer lock). */
+  pointerLocked: boolean;
+  /** Side chats per agent key (kept for the browser session only, never persisted). */
+  chats: Record<string, ChatMessage[]>;
+  /** Agent whose chat panel is open. */
+  chatKey: string | null;
 
   // data source actions
   setConnection: (patch: Partial<ConnectionInfo>) => void;
@@ -100,6 +133,14 @@ export interface OfficeStore {
   camera: (type: CameraCommandType) => void;
   /** Frame an agent once with the camera (no follow). */
   focus: (key: string) => void;
+  /** Switch between overview / first person / agent view. */
+  setView: (mode: ViewMode, agentKey?: string | null) => void;
+  setNearby: (key: string | null) => void;
+  setPointerLocked: (locked: boolean) => void;
+  openChat: (key: string) => void;
+  closeChat: () => void;
+  pushChat: (key: string, msg: ChatMessage) => void;
+  patchChat: (key: string, id: string, patch: Partial<ChatMessage>) => void;
 }
 
 const MAX_ACTIVITY = 300;
@@ -183,6 +224,12 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
   settings: typeof window === 'undefined' ? DEFAULT_SETTINGS : loadSettings(),
   cameraCommand: null,
   boardOpen: false,
+  viewMode: 'overview',
+  viewAgentKey: null,
+  nearbyKey: null,
+  pointerLocked: false,
+  chats: {},
+  chatKey: null,
 
   setBoardOpen: (open) => set({ boardOpen: open }),
   setConnection: (patch) => set((s) => ({ connection: { ...s.connection, ...patch } })),
@@ -191,12 +238,16 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
     set(() => {
       const agents: Record<string, AgentSnapshot> = {};
       for (const a of snapshot.agents) agents[a.key] = a;
-      const { selectedKey, followKey } = get();
+      const { selectedKey, followKey, viewAgentKey, viewMode, nearbyKey } = get();
+      const viewGone = !!viewAgentKey && !agents[viewAgentKey];
       return {
         agents,
         activity: snapshot.activity.slice(0, MAX_ACTIVITY),
         selectedKey: selectedKey && agents[selectedKey] ? selectedKey : null,
         followKey: followKey && agents[followKey] ? followKey : null,
+        nearbyKey: nearbyKey && agents[nearbyKey] ? nearbyKey : null,
+        chatKey: get().chatKey && agents[get().chatKey as string] ? get().chatKey : null,
+        ...(viewGone ? { viewAgentKey: null, viewMode: viewMode === 'agentView' ? ('firstPerson' as const) : viewMode } : {}),
       };
     }),
 
@@ -212,6 +263,9 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
         selectedKey: s.selectedKey === key ? null : s.selectedKey,
         followKey: s.followKey === key ? null : s.followKey,
         hoveredKey: s.hoveredKey === key ? null : s.hoveredKey,
+        nearbyKey: s.nearbyKey === key ? null : s.nearbyKey,
+        chatKey: s.chatKey === key ? null : s.chatKey,
+        ...(s.viewAgentKey === key ? { viewAgentKey: null, viewMode: s.viewMode === 'agentView' ? ('firstPerson' as const) : s.viewMode } : {}),
       };
     }),
 
@@ -225,14 +279,19 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
 
   // Filters refer to projects/sessions of the previous source, so they are reset too.
   clearAll: () =>
-    set({
+    set((s) => ({
       agents: {},
       activity: [],
       selectedKey: null,
       followKey: null,
       hoveredKey: null,
+      nearbyKey: null,
+      viewAgentKey: null,
+      chatKey: null,
+      chats: {},
+      viewMode: s.viewMode === 'agentView' ? 'firstPerson' : s.viewMode,
       filters: { project: null, session: null },
-    }),
+    })),
 
   select: (key) => set({ selectedKey: key }),
   follow: (key) => set({ followKey: key }),
@@ -246,6 +305,33 @@ export const useOfficeStore = create<OfficeStore>()((set, get) => ({
     }),
   camera: (type) => set((s) => ({ cameraCommand: { type, nonce: (s.cameraCommand?.nonce ?? 0) + 1 } })),
   focus: (key) => set((s) => ({ cameraCommand: { type: 'focus', key, nonce: (s.cameraCommand?.nonce ?? 0) + 1 } })),
+  setView: (mode, agentKey = null) =>
+    set((s) => {
+      if (mode === 'agentView' && (!agentKey || !s.agents[agentKey])) return {};
+      return {
+        viewMode: mode,
+        viewAgentKey: mode === 'agentView' ? agentKey : null,
+        nearbyKey: mode === 'overview' ? null : s.nearbyKey,
+        // Following / selection belong to the overview camera.
+        followKey: mode === 'overview' ? s.followKey : null,
+      };
+    }),
+  setNearby: (key) => set((s) => (s.nearbyKey === key ? {} : { nearbyKey: key })),
+  setPointerLocked: (locked) => set((s) => (s.pointerLocked === locked ? {} : { pointerLocked: locked })),
+  openChat: (key) => set((s) => (s.agents[key] ? { chatKey: key } : {})),
+  closeChat: () => set({ chatKey: null }),
+  pushChat: (key, msg) =>
+    set((s) => {
+      const list = [...(s.chats[key] ?? []), msg];
+      if (list.length > 60) list.splice(0, list.length - 60);
+      return { chats: { ...s.chats, [key]: list } };
+    }),
+  patchChat: (key, id, patch) =>
+    set((s) => {
+      const list = s.chats[key];
+      if (!list) return {};
+      return { chats: { ...s.chats, [key]: list.map((m) => (m.id === id ? { ...m, ...patch } : m)) } };
+    }),
 }));
 
 /** True when an agent passes the current floor/room/project/session filters. */

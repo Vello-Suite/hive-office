@@ -37,6 +37,24 @@ driven by real Claude Code hook events, entirely on your own machine.
 
 <p align="center"><img src="docs/screenshots/live-claude-code.jpg" alt="Live mode with a real Claude Code session and three subagents" /><br /><sub><b>Live mode, real data:</b> a real Claude Code 2.1.336 session (main agent + 3 parallel <code>Explore</code> subagents) captured during testing — Portuguese UI.</sub></p>
 
+## What's new in v0.2
+
+- **Walk into the office.** Press **F** (or *Enter the office*) and you become a character
+  (labeled **YOU**): walk with **WASD**, look with the mouse, run with **Shift**. Walls, desks and
+  furniture block you.
+- **See as the agent.** Next to an agent, press **V**: the camera moves into its eyes and its
+  monitor shows what it is doing right now — task, tool, file name (only with `shareFileNames`)
+  and its activity log. **V** again brings you back.
+- **Talk to an agent** *(opt-in)*. Next to an agent, press **E**: ask what it is doing and the
+  answer types out in a balloon over its head and in the chat panel; the agent turns to face you.
+  Who answers is a **read-only copy of the agent's Claude Code session, with the same memory** —
+  nothing you say reaches the agent in the terminal. Off by default, see
+  [docs/agent-chat.md](docs/agent-chat.md).
+- **"Next versions" board** on the office wall: Codex and Antigravity support, other agents, more
+  maps (futuristic office, house, spaceship) and floors/rooms by project. See [ROADMAP.md](ROADMAP.md).
+
+Every move between the overview, first person and the agent's eyes is a smooth 0.5 s transition.
+
 ## Why
 
 A terminal is great for one agent. When you run several Claude Code sessions, each spawning
@@ -44,7 +62,8 @@ subagents, it gets hard to know who is working, who finished and — most import
 **waiting for you**. Agent Office 3D turns every session and subagent into a character in a cozy
 isometric office, so you can tell at a glance.
 
-- **Free and open source** (MIT). Uses **no AI tokens** — it only reads hook events.
+- **Free and open source** (MIT). Uses **no AI tokens** — it only reads hook events (the optional
+  agent chat is the one exception, and it is off by default).
 - **Local-first.** No telemetry, no cloud, no account. Nothing leaves your machine.
 - **Never slows Claude Code down.** Hooks are async, always exit `0` and never print anything.
 
@@ -58,6 +77,8 @@ isometric office, so you can tell at a glance.
   `unknown`. Errors only come from real failure events; silence becomes `unknown`, never `error`.
 - **Many sessions and projects** — filter by project or session, see who needs attention first.
 - **Camera controls** — orbit, zoom, pan, focus a character, follow it around.
+- **First person** — walk among your agents, look through their eyes at their live monitor, and
+  (opt-in) talk to a read-only copy of them.
 - **Demo mode** — a fully client-side simulator, always labeled
   **“DEMO MODE — SIMULATED DATA”**. The hosted site runs demo mode only.
 - **English and Português (BR)** across the whole interface.
@@ -83,6 +104,18 @@ Then open a **new** Claude Code session in any project (`claude`). Your agent wa
 > **Windows:** everything works in PowerShell, Windows Terminal and Git Bash. If PowerShell says
 > `npm.ps1 cannot be loaded because running scripts is disabled`, use `npm.cmd` instead
 > (`npm.cmd run setup`). See [docs/installation.md](docs/installation.md).
+
+### Updating from v0.1
+
+Stop the service (Ctrl+C), then, inside the `agent-office-3d` folder:
+
+```bash
+git pull
+npm install
+npm start -- --rebuild
+```
+
+`--rebuild` makes sure the new version is built. Your hooks and `config.json` stay as they are.
 
 ### What `npm run setup` does
 
@@ -118,6 +151,21 @@ Non-interactive: `npm run setup -- --yes --scope project --project ../my-app`.
 In the office: drag to orbit, scroll to zoom, click a character for details, and use the sidebar to
 filter by project or session. The top bar switches between **live** and **demo** mode and holds the
 settings (quality, animations, labels, language).
+
+### Controls
+
+| Key | Overview (isometric) | First person |
+| --- | --- | --- |
+| **F** | Enter the office (first person) | Back to the overview |
+| **W A S D** | — | Walk |
+| **Mouse** | Drag to orbit, scroll to zoom | Look around (click the office to capture the mouse) |
+| **Arrow keys** | Pan the camera | Turn and look up/down |
+| **Shift** | — | Run |
+| **V** | — | Near an agent: see as the agent · again: back to you |
+| **Q / E** | Rotate the camera | **E** near an agent: talk to it (chat panel; **Esc** closes it) |
+| **Esc** | Close panels | Close the chat · leave first person |
+| **Shift + F** | Full screen | Full screen |
+| **[** | Toggle the sidebar | Toggle the sidebar |
 
 ## Claude Code integration
 
@@ -158,6 +206,10 @@ build has no backend and never connects to anything.
   notification type, permission mode), the interrupt flag, the model name, the session title if
   Claude Code provides one (max 80 chars), the subagent task title (max 100 chars), and a coarse
   error category.
+- **Agent chat (opt-in, off by default):** when you turn it on, the messages you type in the
+  office go to Claude Code (and from there to Anthropic, like any prompt you type in a terminal).
+  A read-only, throwaway copy of the agent's session answers. Never available with
+  `--allow-remote`. Details: [docs/agent-chat.md](docs/agent-chat.md).
 - The service binds to **127.0.0.1**, requires the **random token** to post events, checks
   **Host** and **Origin** on every request (DNS-rebinding and drive-by protection) and only accepts
   `ping` over the WebSocket.
@@ -167,7 +219,7 @@ See [docs/privacy.md](docs/privacy.md) and [SECURITY.md](SECURITY.md).
 ## Configuration
 
 `~/.agent-office-3d/config.json` (setup writes `version`, `host`, `port` and `token`; add
-`shareFileNames` yourself to opt in):
+`shareFileNames` and `chat` yourself to opt in):
 
 ```json
 {
@@ -175,9 +227,13 @@ See [docs/privacy.md](docs/privacy.md) and [SECURITY.md](SECURITY.md).
   "host": "127.0.0.1",
   "port": 4317,
   "token": "<random, generated by npm run setup>",
-  "shareFileNames": false
+  "shareFileNames": false,
+  "chat": false
 }
 ```
+
+`chat: true` (opt-in) lets you talk to your Claude Code agents from the office (press **E** next to
+one). See [docs/agent-chat.md](docs/agent-chat.md) for exactly what runs and the safety rails.
 
 `shareFileNames: true` (opt-in) also sends the **base name** of files touched by `Read`, `Edit`,
 `MultiEdit`, `Write` and `NotebookEdit` (e.g. `app.ts`, never the folder).
@@ -275,10 +331,12 @@ Deep dive: [docs/architecture.md](docs/architecture.md) · adapters: [docs/adapt
 ## Roadmap
 
 - [x] Claude Code adapter with subagents, 3D office, demo mode, EN/PT-BR (v0.1)
-- [ ] Codex, OpenCode, Gemini CLI and OpenClaw adapters
-- [ ] Custom office layouts and character customization
-- [ ] Session replay / timeline
-- [ ] Optional desktop notifications when an agent waits for you
+- [x] First person, see as the agent, opt-in chat with a read-only copy of the agent (v0.2)
+- [ ] OpenAI Codex and Google Antigravity support, then other agents
+- [ ] More maps: futuristic office, house, spaceship
+- [ ] Floors per folder, rooms per project — suggested by [@vellosuite](https://github.com/vellosuite) ([#9](https://github.com/vitormenoli/agent-office-3d/issues/9))
+
+The full list, with credits, is in [ROADMAP.md](ROADMAP.md) — and on the board inside the office.
 
 Ideas welcome in [issues](https://github.com/vitormenoli/agent-office-3d/issues).
 

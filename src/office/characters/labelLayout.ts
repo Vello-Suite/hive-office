@@ -57,8 +57,11 @@ export class LabelLayout {
       e.sx = (_v.x * 0.5 + 0.5) * width;
       e.sy = (-_v.y * 0.5 + 0.5) * height;
       const op = Math.round(clamp(e.opacity(), 0, 1) * 100) / 100;
-      e.visible = op > 0.05 && _v.z < 1;
-      if (op !== e.shownOpacity) {
+      // z > 1: behind a perspective camera (first person) — never project those onto the screen.
+      const visible = op > 0.05 && _v.z < 1;
+      const flipped = visible !== e.visible;
+      e.visible = visible;
+      if (op !== e.shownOpacity || flipped) {
         e.shownOpacity = op;
         e.el.style.opacity = String(op);
         e.el.style.visibility = e.visible ? 'visible' : 'hidden';

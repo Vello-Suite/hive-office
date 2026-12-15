@@ -4,6 +4,8 @@
  *   GET  /api/health             liveness + metadata
  *   GET  /api/state              current OfficeSnapshot
  *   POST /api/events/:provider   ingest (token + JSON envelope -> adapter -> engine)
+ *   GET  /api/chat               is agent chat on? (+ per-run chat token)
+ *   POST /api/chat/:agentKey     chat with an agent (opt-in, read-only fork; NDJSON stream)
  *   WS   /ws                     hello snapshot, then live engine changes
  *   *                            static UI from staticDir with SPA fallback
  *
@@ -11,6 +13,7 @@
  * constant-time token check, bounded bodies, rate limit, no CORS, strict
  * security headers. Request bodies are never logged or echoed.
  */
+import crypto from 'node:crypto';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
@@ -26,7 +29,9 @@ import {
   type NormalizedEvent,
   type ProviderId,
 } from '../shared/protocol.ts';
+import { CHAT_MAX_BODY_BYTES, CHAT_TOKEN_HEADER, parseChatBody, type ChatInfo, type ChatStreamEvent } from '../shared/chat.ts';
 import { getAdapter, listProviders } from './adapters/index.ts';
+import { createChatRegistry, type AgentChatAdapter } from './chat/index.ts';
 import type { ProviderAdapter } from './adapters/types.ts';
 import { readBody } from './core/body.ts';
 import { createLogger, type Logger } from './core/log.ts';
@@ -72,6 +77,15 @@ export interface StartServerOptions {
   devMode?: boolean;
   /** Extra adapters (override/augment the built-in registry; used by tests and future plugins). */
   adapters?: ProviderAdapter[];
+  /**
+   * Agent chat (POST /api/chat/:key). Off by default ("chat": true in config.json). Never
+   * available with allowRemote: only this machine may make an agent answer.
+   */
+  chat?: boolean;
+  /** Extra / replacement chat adapters (tests). */
+  chatAdapters?: AgentChatAdapter[];
+  /** Max chat requests per minute. Default 30. */
+  chatRateLimit?: number;
   /** Engine tuning (tests). */
   engineOptions?: Partial<EngineOptions>;
   /** Ingest rate limit. Default 1000 requests / 10 s. */
@@ -93,6 +107,8 @@ export interface RunningServer {
   url: string;
   close(): Promise<void>;
   engine: OfficeEngine;
+  /** Agent chat is on (config "chat": true and loopback only). */
+  chatEnabled: boolean;
 }
 
 /** <repo>/dist relative to this module (works from server/app.ts and from dist-server/server.mjs). */
@@ -113,6 +129,11 @@ type ErrorCode =
   | 'invalid_json'
   | 'invalid_payload'
   | 'rate_limited'
+  | 'chat_disabled'
+  | 'unknown_agent'
+  | 'simulated_agent'
+  | 'unsupported_provider'
+  | 'busy'
   | 'internal_error';
 
 function sendJson(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
@@ -182,6 +203,15 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
 
   let boundPort = requestedPort;
 
+  /* ------------------------------- chat state ------------------------------ */
+  const chatEnabled = Boolean(opts.chat) && !allowRemote;
+  // A fresh token per run: the page fetches it from GET /api/chat (same-origin only, no CORS).
+  const chatToken = crypto.randomBytes(24).toString('hex');
+  const chatAdapter = createChatRegistry(opts.chatAdapters);
+  const chatLimiter = new FixedWindowLimiter(opts.chatRateLimit ?? 30, 60_000);
+  const activeChats = new Map<string, AbortController>();
+  const MAX_ACTIVE_CHATS = 3;
+
   /* ------------------------------- API routes ------------------------------ */
 
   async function handleIngest(req: IncomingMessage, res: ServerResponse, providerId: string): Promise<void> {
@@ -249,6 +279,64 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
     sendJson(res, 202, { accepted });
   }
 
+  function chatInfo(): ChatInfo {
+    if (chatEnabled) return { enabled: true, token: chatToken };
+    return { enabled: false, reason: allowRemote && opts.chat ? 'remote' : 'disabled' };
+  }
+
+  async function handleChat(req: IncomingMessage, res: ServerResponse, agentKey: string): Promise<void> {
+    if (req.method !== 'POST') return sendError(res, 405, 'method_not_allowed', { Allow: 'POST' });
+    if (!chatEnabled) return sendError(res, 403, 'chat_disabled');
+    const provided = headerValue(req.headers[CHAT_TOKEN_HEADER]);
+    if (!provided) return sendError(res, 401, 'unauthorized');
+    if (!tokensEqual(provided, chatToken)) return sendError(res, 403, 'forbidden');
+    if (!isJsonContentType(headerValue(req.headers['content-type']))) return sendError(res, 415, 'unsupported_media_type');
+    if (!chatLimiter.take()) return sendError(res, 429, 'rate_limited', { 'Retry-After': String(chatLimiter.retryAfterSeconds()) });
+    const body = await readBody(req, CHAT_MAX_BODY_BYTES);
+    if (!body.ok) {
+      if (body.reason === 'too_large') sendError(res, 413, 'payload_too_large', { Connection: 'close' });
+      else res.destroy();
+      return;
+    }
+    let parsed: ReturnType<typeof parseChatBody>;
+    try {
+      parsed = parseChatBody(JSON.parse(body.body.toString('utf8')));
+    } catch {
+      return sendError(res, 400, 'invalid_json');
+    }
+    if (!parsed) return sendError(res, 400, 'invalid_payload');
+    const agent = engine.snapshot().agents.find((a) => a.key === agentKey);
+    if (!agent) return sendError(res, 404, 'unknown_agent');
+    if (agent.simulated) return sendError(res, 409, 'simulated_agent');
+    const adapter = chatAdapter(agent.provider);
+    if (!adapter) return sendError(res, 400, 'unsupported_provider');
+    // Subagents share their session: one conversation per session at a time.
+    const slot = `${agent.provider}:${agent.sessionId}`;
+    if (activeChats.has(slot) || activeChats.size >= MAX_ACTIVE_CHATS) return sendError(res, 429, 'busy');
+
+    const ac = new AbortController();
+    activeChats.set(slot, ac);
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+    res.on('close', () => {
+      if (!res.writableFinished) ac.abort();
+    });
+    const emit = (e: ChatStreamEvent) => {
+      if (!res.writableEnded && !res.destroyed) res.write(`${JSON.stringify(e)}\n`);
+    };
+    logger.debug(`chat ${agent.provider}: message for ${agent.shortId}`);
+    try {
+      await adapter.send({ agent, message: parsed.message, history: parsed.history, locale: parsed.locale }, emit, ac.signal);
+    } catch {
+      emit({ type: 'error', code: 'agent_failed' });
+    } finally {
+      activeChats.delete(slot);
+      if (!res.writableEnded) res.end();
+    }
+  }
+
   async function handleApi(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> {
     res.setHeader('Cache-Control', 'no-store');
     const origin = headerValue(req.headers.origin);
@@ -273,6 +361,22 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
       if (req.method !== 'GET' && req.method !== 'HEAD') return sendError(res, 405, 'method_not_allowed', { Allow: 'GET, HEAD' });
       sendJson(res, 200, engine.snapshot());
       return;
+    }
+    if (pathname === '/api/chat') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return sendError(res, 405, 'method_not_allowed', { Allow: 'GET, HEAD' });
+      sendJson(res, 200, chatInfo());
+      return;
+    }
+    const chatMatch = /^\/api\/chat\/([^/]+)$/.exec(pathname);
+    if (chatMatch) {
+      let key: string;
+      try {
+        key = decodeURIComponent(chatMatch[1]);
+      } catch {
+        return sendError(res, 404, 'not_found');
+      }
+      if (key.length > 300) return sendError(res, 404, 'not_found');
+      return handleChat(req, res, key);
     }
     const m = /^\/api\/events\/([^/]+)$/.exec(pathname);
     if (m) {
@@ -322,10 +426,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   server.requestTimeout = 15_000;
   server.headersTimeout = 10_000;
   server.keepAliveTimeout = 5_000;
-  server.on('clientError', (_err, socket) => {
-    if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
-    else socket.destroy();
-  });
+  server.on('clientError', handleClientError);
 
   if (opts.agentsFile) engine.restore(loadAgents(opts.agentsFile));
   const saver = opts.agentsFile ? persistAgents(engine, opts.agentsFile) : null;
@@ -391,6 +492,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
       saver?.flush();
       saver?.stop();
       board?.stop();
+      for (const ac of activeChats.values()) ac.abort();
       hub.close();
       server.close(() => resolve());
       server.closeAllConnections();
@@ -399,5 +501,18 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   };
 
   const url = `http://${urlHost(host)}:${boundPort}`;
-  return { port: boundPort, host, url, close, engine };
+  return { port: boundPort, host, url, close, engine, chatEnabled };
+}
+
+/**
+ * Malformed requests get a 400. A connection that never sent a request and timed out (browsers
+ * open spare "preconnect" sockets) is closed silently: a 400 written there would be read by the
+ * browser as the answer to its next request on that socket and show up as "HTTP ERROR 400".
+ */
+export function handleClientError(err: NodeJS.ErrnoException, socket: { writable: boolean; end: (data: string) => void; destroy: () => void }): void {
+  if (!socket.writable || err.code === 'ERR_HTTP_REQUEST_TIMEOUT' || err.code === 'ECONNRESET') {
+    socket.destroy();
+    return;
+  }
+  socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
 }

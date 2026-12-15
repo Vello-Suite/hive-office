@@ -313,6 +313,8 @@ export const PLACES = {
     { x: 2.5, z: 7.8, color: 'terracotta' },
     { x: 3.65, z: 7.55, color: 'mustard' },
   ] as const,
+  /** "Próximas versões" roadmap board on the left wall (flat, not an obstacle), centered at z. */
+  roadmapBoard: { z: 1.6, y: 1.72, w: 1.7, h: 1.17 },
   /** Wall clock above the door (left wall). */
   clock: { z: DOOR.z, y: 2.68 },
   /** Kitchen tiles area (visual only). */

@@ -12,8 +12,10 @@ import { pingPongPhase } from '../furniture/Animated.tsx';
 import { BRAND } from '../materials.ts';
 import { animationsOn, animSpeed, useScene } from '../runtime.ts';
 import { badgeTexture, blobShadowTexture, glyphTexture, ringTexture, type BadgeKind } from '../textures.ts';
-import { approach, clamp } from '../util/random.ts';
+import { angleDelta, approach, clamp } from '../util/random.ts';
+import { fp } from '../fp/runtime.ts';
 import { AgentLabel } from './AgentLabel.tsx';
+import { ChatBubble } from './ChatBubble.tsx';
 import { Confetti } from './Confetti.tsx';
 import type { AgentSim } from './crowd.ts';
 import { ARM_LEN, charGeo, HEAD_OFFSET, HEAD_R, HIP_Y, LEG_X, NECK_Y, SHOULDER_X, SHOULDER_Y } from './geometry.ts';
@@ -164,12 +166,15 @@ interface Props {
   agent: AgentSnapshot;
   showLabels: boolean;
   shadows: boolean;
+  /** False for the first-person player avatar: no click / hover selection. */
+  interactive?: boolean;
 }
 
-export const Character = memo(function Character({ sim, agent, showLabels, shadows }: Props) {
+export const Character = memo(function Character({ sim, agent, showLabels, shadows, interactive = true }: Props) {
   const key = agent.key;
   const selected = useOfficeStore((s) => s.selectedKey === key);
   const hovered = useOfficeStore((s) => s.hoveredKey === key);
+  const chatting = useOfficeStore((s) => s.chatKey === key);
   const { crowd } = useScene();
   const look = useMemo(() => lookFor(key), [key]);
   const g = charGeo();
@@ -215,6 +220,7 @@ export const Character = memo(function Character({ sim, agent, showLabels, shado
     grey: -1,
     transparent: false,
     badge: null as BadgeKind | null,
+    talk: 0,
     p: neutral({} as Pose),
     q: neutral({} as Pose),
   });
@@ -434,6 +440,19 @@ export const Character = memo(function Character({ sim, agent, showLabels, shado
     P.legR = lerp(P.legR, -1.45, sit);
     P.bodyY += sit * seatOffset;
 
+    // ---- facing you while you talk to this agent (first person, "E para conversar") ----
+    const talking = useOfficeStore.getState().chatKey === key && (fp.phase === 'fp' || fp.phase === 'enter');
+    st.talk = approach(st.talk, talking ? 1 : 0, delta * 3);
+    if (st.talk > 0.001) {
+      const rel = angleDelta(s.yaw, Math.atan2(fp.player.x - s.x, fp.player.z - s.z));
+      // Seated agents twist a little and turn their head; standing ones turn their whole body.
+      const bodyMax = sit > 0.5 ? 0.55 : 1.7;
+      const bodyTurn = clamp(rel, -bodyMax, bodyMax);
+      P.bodyRy = lerp(P.bodyRy, bodyTurn, st.talk);
+      P.headRy = lerp(P.headRy, clamp(rel - bodyTurn, -1, 1), st.talk);
+      P.headRx = lerp(P.headRx, -0.08, st.talk);
+    }
+
     // ---- apply ----------------------------------------------------------------
     body.position.y = P.bodyY;
     body.rotation.set(P.bodyRx, P.bodyRy, P.bodyRz);
@@ -583,7 +602,7 @@ export const Character = memo(function Character({ sim, agent, showLabels, shado
       <mesh ref={rig.ringSel} geometry={g.ring} material={mats.ringSel} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.02, 0]} visible={false} renderOrder={3} />
 
       {/* invisible hit volume for pointer events */}
-      <mesh geometry={g.hit} visible={false} onClick={onClick} onPointerOver={onOver} onPointerOut={onOut} />
+      {interactive && <mesh geometry={g.hit} visible={false} onClick={onClick} onPointerOver={onOver} onPointerOut={onOut} />}
 
       <group ref={rig.figure}>
         <group ref={rig.body}>
@@ -637,7 +656,7 @@ export const Character = memo(function Character({ sim, agent, showLabels, shado
             </group>
           </group>
           {/* head */}
-          <group ref={rig.head} position={[0, NECK_Y, 0]}>
+          <group ref={rig.head} name={`head:${key}`} position={[0, NECK_Y, 0]}>
             <mesh geometry={g.head} material={mats.skin} position={[0, headY, 0]} scale={[1, 0.95, 0.96]} castShadow={shadows} />
             {/* face */}
             <group ref={rig.eyeL} position={[0.09, headY + 0.035, HEAD_R * 0.93]}>
@@ -679,6 +698,7 @@ export const Character = memo(function Character({ sim, agent, showLabels, shado
       </group>
       <Confetti sim={sim} height={1.5 * baseScale} />
       {showLabels && <AgentLabel agent={agent} sim={sim} selected={selected} hovered={hovered} y={2.0 * baseScale + 0.04} />}
+      {chatting && <ChatBubble agentKey={key} y={2.0 * baseScale + 0.04} headY={1.05 * baseScale} />}
     </group>
   );
 });

@@ -115,7 +115,7 @@ export function TopBar({ mode, sidebarOpen, onToggleSidebar, openMenu, setOpenMe
         <IconButton
           className="hidden sm:grid"
           label={fullscreen.active ? t('app.fullscreen.exit') : t('app.fullscreen.enter')}
-          shortcut="F"
+          shortcut="Shift+F"
           onClick={fullscreen.toggle}
           pressed={fullscreen.active}
         >

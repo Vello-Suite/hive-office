@@ -6,8 +6,11 @@ import { Door, PingPongBall, ServerLeds, Steam } from './furniture/Animated.tsx'
 import { Floor } from './furniture/Floor.tsx';
 import { Screens } from './furniture/Screens.tsx';
 import { StaticFurniture } from './furniture/StaticFurniture.tsx';
+import { RoadmapBoard } from './furniture/RoadmapBoard.tsx';
 import { WallDecor } from './furniture/WallDecor.tsx';
 import { Windows } from './furniture/Windows.tsx';
+import { AgentMonitor } from './fp/AgentMonitor.tsx';
+import { FirstPersonRig } from './fp/FirstPersonRig.tsx';
 import { Lights } from './Lights.tsx';
 import { BACKGROUND } from './materials.ts';
 import { useScene } from './runtime.ts';
@@ -25,12 +28,15 @@ export function Scene() {
       <Floor onEmptyClick={deselect} />
       <Windows glow={config.glow} />
       <WallDecor glow={config.glow} />
+      <RoadmapBoard />
       <Screens glow={config.glow} />
       <ServerLeds glow={config.glow} />
       <Steam />
       <Door />
       <PingPongBall />
       <Characters />
+      {variant === 'app' && <FirstPersonRig />}
+      {variant === 'app' && <AgentMonitor />}
       {config.postFx && <PostFX vignette={variant === 'app'} />}
     </>
   );

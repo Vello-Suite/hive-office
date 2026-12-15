@@ -58,7 +58,7 @@ body:
     attributes:
       label: Versions
       description: Output of `node --version`, `claude --version` and the Agent Office version (footer or package.json).
-      placeholder: 'Node 22.x, Claude Code 2.1.x, Agent Office 0.1.0'
+      placeholder: 'Node 22.x, Claude Code 2.1.x, Agent Office 0.2.0'
     validations:
       required: true
   - type: input
