@@ -108,8 +108,9 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
         <main className="relative min-w-0 flex-1 overflow-hidden" aria-label={t('app.office.label')}>
           <OfficeCanvas variant="app" className="absolute inset-0 h-full w-full" />
           {onSquadMap && floor && <SquadMap floor={floor} />}
-          <FloorBar />
-          <BoardPanel />
+          {/* walking or looking through an agent: floors can't change, and the HUD hint sits on top */}
+          {overview && <FloorBar />}
+          {overview && <BoardPanel />}
 
           {mode === 'demo' && (
             <span
