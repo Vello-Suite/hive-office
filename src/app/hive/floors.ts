@@ -1,5 +1,5 @@
 /** Pure helpers for the HIVE floor bar and squad map. */
-import { OUTSIDE_COMPANY, roomKey, type AgentSnapshot, type Floor, type SquadId } from '../../../shared/protocol.ts';
+import { roomKey, type AgentSnapshot, type Floor, type SquadId } from '../../../shared/protocol.ts';
 
 /** Persona that runs each squad room (HIVE CLAUDE.md). */
 export const SQUAD_PERSONA: Record<SquadId, string> = {
@@ -22,19 +22,6 @@ export const MAP_ROWS: readonly (readonly SquadId[])[] = [
   ['commercial', 'cs', 'marketing', 'product', 'themes', 'finance'],
   ['dev', 'infra', 'operations', 'quality', 'intelligence'],
 ];
-
-/**
- * Floors for the bar: the service's company floors in config order, then companies only
- * seen on agents (config changed while running), then the outside floor.
- */
-export function floorList(floors: readonly Floor[], agents: readonly AgentSnapshot[]): Floor[] {
-  const out = floors.filter((f) => f.name !== OUTSIDE_COMPANY);
-  for (const a of agents) {
-    if (a.company !== OUTSIDE_COMPANY && !out.some((f) => f.name === a.company)) out.push({ name: a.company, hive: false });
-  }
-  out.push({ name: OUTSIDE_COMPANY, hive: false });
-  return out;
-}
 
 /** Floor shown when the service sends its floors: the first hive floor, else the first floor. */
 export function defaultFloor(floors: readonly Floor[]): string | null {

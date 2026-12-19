@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SQUADS, type AgentSnapshot } from '../../../shared/protocol.ts';
-import { defaultFloor, floorList, MAP_ROWS, SQUAD_PERSONA, seatAcrossRooms, tally } from './floors.ts';
+import { defaultFloor, MAP_ROWS, SQUAD_PERSONA, seatAcrossRooms, tally } from './floors.ts';
 
 const agent = (company: string, state: AgentSnapshot['state'] = 'working') => ({ company, state }) as AgentSnapshot;
 
@@ -14,10 +14,6 @@ describe('HIVE squads', () => {
 
 describe('HIVE floor helpers', () => {
   const floors = [{ name: 'Pixel', hive: false }, { name: 'Vello Suite', hive: true }];
-
-  it('lists config floors, then companies only seen on agents, then outside', () => {
-    expect(floorList(floors, [agent('Nova'), agent('outside'), agent('Pixel')]).map((f) => f.name)).toEqual(['Pixel', 'Vello Suite', 'Nova', 'outside']);
-  });
 
   it('opens on the first hive floor', () => {
     expect(defaultFloor(floors)).toBe('Vello Suite');

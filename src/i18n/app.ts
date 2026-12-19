@@ -11,8 +11,6 @@ import type { Messages } from './index.ts';
 export const appMessages: Messages = {
   en: {
     /* HIVE floors and rooms */
-    'hive.floor.label': 'Floors',
-    'hive.floor.outside': 'Outside the HIVE',
     'hive.floor.waiting': '{count} waiting for you',
     'hive.plan.label': 'Squad map',
     'hive.plan.back': 'Map',
@@ -337,8 +335,6 @@ export const appMessages: Messages = {
 
   'pt-BR': {
     /* HIVE floors and rooms */
-    'hive.floor.label': 'Andares',
-    'hive.floor.outside': 'Fora do HIVE',
     'hive.floor.waiting': '{count} esperando você',
     'hive.plan.label': 'Planta dos squads',
     'hive.plan.back': 'Planta',
