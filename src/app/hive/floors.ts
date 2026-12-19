@@ -1,5 +1,5 @@
-/** Pure helpers for the HIVE floor bar and squad map. */
-import { roomKey, type AgentSnapshot, type Floor, type SquadId } from '../../../shared/protocol.ts';
+/** HIVE squad personas and desk seating when one view shows more than one room. */
+import { roomKey, type AgentSnapshot, type SquadId } from '../../../shared/protocol.ts';
 
 /** Persona that runs each squad room (HIVE CLAUDE.md). */
 export const SQUAD_PERSONA: Record<SquadId, string> = {
@@ -16,34 +16,6 @@ export const SQUAD_PERSONA: Record<SquadId, string> = {
   intelligence: 'Rex',
   themes: 'Iris',
 };
-
-/** Rooms around the orchestrator on the map, top row then bottom row (6 + 5). */
-export const MAP_ROWS: readonly (readonly SquadId[])[] = [
-  ['commercial', 'cs', 'marketing', 'product', 'themes', 'finance'],
-  ['dev', 'infra', 'operations', 'quality', 'intelligence'],
-];
-
-/** Floor shown when the service sends its floors: the first hive floor, else the first floor. */
-export function defaultFloor(floors: readonly Floor[]): string | null {
-  return (floors.find((f) => f.hive) ?? floors[0])?.name ?? null;
-}
-
-export interface Tally {
-  agents: number;
-  waiting: number;
-}
-
-/** Agents (still connected) and how many wait for the user, among those that pass `pred`. */
-export function tally(agents: readonly AgentSnapshot[], pred: (a: AgentSnapshot) => boolean): Tally {
-  let n = 0;
-  let waiting = 0;
-  for (const a of agents) {
-    if (a.state === 'disconnected' || !pred(a)) continue;
-    n += 1;
-    if (a.state === 'waiting') waiting += 1;
-  }
-  return { agents: n, waiting };
-}
 
 /**
  * Desks are numbered per room, so a view that shows more than one room (e.g. "all projects")

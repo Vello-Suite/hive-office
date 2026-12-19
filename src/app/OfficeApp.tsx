@@ -13,8 +13,6 @@ import { CameraControls } from './CameraControls.tsx';
 import { ChatPanel } from './ChatPanel.tsx';
 import { DetailPanel } from './DetailPanel.tsx';
 import { BoardPanel } from './hive/BoardPanel.tsx';
-import { RoomBar } from './hive/RoomBar.tsx';
-import { SquadMap } from './hive/SquadMap.tsx';
 import { EnterOfficeButton, FirstPersonHud } from './FirstPersonHud.tsx';
 import { useFullscreen, useMediaQuery, useStaleLive } from './hooks.ts';
 import { IconArrowUpRight } from './icons.tsx';
@@ -36,8 +34,6 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
   const status = useOfficeStore((s) => s.connection.status);
   const agentCount = useOfficeStore((s) => Object.keys(s.agents).length);
   const stale = useStaleLive();
-  const floor = useOfficeStore((s) => s.filters.floor ?? null);
-  const onSquadMap = useOfficeStore((s) => !s.filters.room && !!s.connection.floors?.some((f) => f.hive && f.name === s.filters.floor));
   const overview = useOfficeStore((s) => s.viewMode === 'overview');
 
   const isDesktop = useMediaQuery('(min-width: 1024px)');
@@ -107,9 +103,6 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
 
         <main className="relative min-w-0 flex-1 overflow-hidden" aria-label={t('app.office.label')}>
           <OfficeCanvas variant="app" className="absolute inset-0 h-full w-full" />
-          {onSquadMap && floor && <SquadMap floor={floor} />}
-          {/* walking or looking through an agent: the HUD hint sits on top */}
-          {overview && <RoomBar />}
           {overview && <BoardPanel />}
 
           {mode === 'demo' && (
@@ -138,7 +131,6 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
           {overview && (
             <CameraControls
               className={cx(
-                onSquadMap && 'hidden',
                 'absolute right-3 bottom-3 z-10',
                 // keep clear of the overlay detail panel on tablets; hide behind the bottom sheet on phones
                 (hasSelection || chatOpen) && 'max-sm:hidden sm:right-[352px] xl:right-3',
@@ -146,7 +138,7 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
             />
           )}
 
-          {overview && !onSquadMap && <EnterOfficeButton className="absolute bottom-3 left-3 z-10 max-sm:hidden" />}
+          {overview && <EnterOfficeButton className="absolute bottom-3 left-3 z-10 max-sm:hidden" />}
           <FirstPersonHud />
         </main>
 

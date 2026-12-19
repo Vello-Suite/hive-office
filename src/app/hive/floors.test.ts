@@ -1,29 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { SQUADS, type AgentSnapshot } from '../../../shared/protocol.ts';
-import { defaultFloor, MAP_ROWS, SQUAD_PERSONA, seatAcrossRooms, tally } from './floors.ts';
-
-const agent = (company: string, state: AgentSnapshot['state'] = 'working') => ({ company, state }) as AgentSnapshot;
+import { SQUADS } from '../../../shared/protocol.ts';
+import { SQUAD_PERSONA, seatAcrossRooms } from './floors.ts';
 
 describe('HIVE squads', () => {
-  it('puts every squad on the map exactly once, with its persona', () => {
-    expect(['orchestrator', ...MAP_ROWS.flat()].sort()).toEqual([...SQUADS].sort());
+  it('gives every squad a persona', () => {
     for (const s of SQUADS) expect(SQUAD_PERSONA[s]).toBeTruthy();
     expect(SQUAD_PERSONA.themes).toBe('Iris');
-  });
-});
-
-describe('HIVE floor helpers', () => {
-  const floors = [{ name: 'Pixel', hive: false }, { name: 'Vello Suite', hive: true }];
-
-  it('opens on the first hive floor', () => {
-    expect(defaultFloor(floors)).toBe('Vello Suite');
-    expect(defaultFloor([{ name: 'Pixel', hive: false }])).toBe('Pixel');
-    expect(defaultFloor([])).toBeNull();
-  });
-
-  it('counts connected agents and the ones waiting for the user', () => {
-    const list = [agent('Pixel'), agent('Pixel', 'waiting'), agent('Pixel', 'disconnected'), agent('Vello Suite', 'waiting')];
-    expect(tally(list, (a) => a.company === 'Pixel')).toEqual({ agents: 2, waiting: 1 });
   });
 });
 
