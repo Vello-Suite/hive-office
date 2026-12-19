@@ -245,20 +245,20 @@ describe('registry', () => {
   it('exposes claude-code and stubs', () => {
     resetAdapters();
     expect(getAdapter('claude-code')).toBe(claudeCodeAdapter);
-    expect(listProviders()).toEqual(['claude-code']);
+    expect(listProviders()).toEqual(['claude-code', 'codex']);
     const ids = listAdapters().map((a) => a.id);
     expect(ids).toEqual(expect.arrayContaining(['claude-code', 'codex', 'opencode', 'gemini-cli', 'openclaw']));
-    expect(getAdapter('codex')).toBeUndefined();
-    expect(listAdapters().find((a) => a.id === 'codex')!.normalize({}, NOW)).toEqual([]);
+    expect(getAdapter('opencode')).toBeUndefined();
+    expect(listAdapters().find((a) => a.id === 'opencode')!.normalize({}, NOW)).toEqual([]);
     expect(getAdapter('nope')).toBeUndefined();
   });
 
   it('allows registering an adapter', () => {
-    registerAdapter({ id: 'codex', displayName: 'Codex (test)', implemented: true, normalize: () => [] });
-    expect(getAdapter('codex')?.displayName).toBe('Codex (test)');
-    expect(listProviders()).toContain('codex');
+    registerAdapter({ id: 'opencode', displayName: 'OpenCode (test)', implemented: true, normalize: () => [] });
+    expect(getAdapter('opencode')?.displayName).toBe('OpenCode (test)');
+    expect(listProviders()).toContain('opencode');
     resetAdapters();
-    expect(getAdapter('codex')).toBeUndefined();
+    expect(getAdapter('opencode')).toBeUndefined();
   });
 });
 

@@ -7,6 +7,7 @@
 //    hook, matcher group and their order are preserved byte-for-byte in JSON terms.
 //  - Always back up before writing; write atomically (tmp file + rename).
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { backupsDir, binDir, claudeConfigDir, configPath, dataDir, toPosixPath } from './paths.mjs';
 
@@ -26,6 +27,23 @@ export const AGENT_OFFICE_EVENTS = Object.freeze([
   'Notification',
   'Stop',
   'StopFailure',
+  'SubagentStart',
+  'SubagentStop',
+  'PreCompact',
+]);
+
+/**
+ * Codex hook events (codex-cli >= 0.179, ~/.codex/hooks.json). The file rejects unknown event
+ * names, so only events Codex defines go here; it has no Notification event.
+ */
+export const CODEX_EVENTS = Object.freeze([
+  'SessionStart',
+  'SessionEnd',
+  'UserPromptSubmit',
+  'PreToolUse',
+  'PostToolUse',
+  'PermissionRequest',
+  'Stop',
   'SubagentStart',
   'SubagentStop',
   'PreCompact',
@@ -135,7 +153,7 @@ export function isAgentOfficeHandler(handler) {
  * Shell command stored in settings. Forward slashes + double quotes work in both
  * Git Bash and PowerShell (the shells Claude Code uses for hooks on Windows).
  */
-export function buildHookCommand(hookScriptPath) {
+export function buildHookCommand(hookScriptPath, provider = 'claude-code') {
   const p = toPosixPath(path.resolve(hookScriptPath));
   if (/["`$\r\n]/.test(p)) {
     throw new SettingsError(
@@ -144,7 +162,10 @@ export function buildHookCommand(hookScriptPath) {
       { code: 'UNSAFE_PATH' },
     );
   }
-  return `node "${p}" ${MARKER_FLAG}`;
+  if (provider !== 'claude-code' && provider !== 'codex') {
+    throw new SettingsError(`Internal error: unknown hook provider "${provider}".`, { code: 'BAD_COMMAND' });
+  }
+  return provider === 'codex' ? `node "${p}" --provider codex ${MARKER_FLAG}` : `node "${p}" ${MARKER_FLAG}`;
 }
 
 /** Number of Agent Office handlers in a settings object. */
@@ -207,7 +228,7 @@ export function agentOfficeHookGroup(command) {
  * Return a copy of `settings` with exactly one Agent Office handler group per event
  * (idempotent: existing Agent Office handlers are removed first).
  */
-export function addAgentOfficeHooks(settings, command) {
+export function addAgentOfficeHooks(settings, command, events = AGENT_OFFICE_EVENTS, group = agentOfficeHookGroup) {
   if (typeof command !== 'string' || !MARKER_FLAG_AT_END.test(command)) {
     throw new SettingsError('Internal error: hook command must contain the Agent Office marker.', { code: 'BAD_COMMAND' });
   }
@@ -218,16 +239,29 @@ export function addAgentOfficeHooks(settings, command) {
     });
   }
   if (out.hooks === undefined) out.hooks = {};
-  for (const event of AGENT_OFFICE_EVENTS) {
+  for (const event of events) {
     const existing = out.hooks[event];
     if (existing !== undefined && !Array.isArray(existing)) {
       throw new SettingsError(`"hooks.${event}" is not an array; refusing to modify it. Nothing was changed.`, {
         code: 'INVALID_HOOKS',
       });
     }
-    out.hooks[event] = [...(existing ?? []), agentOfficeHookGroup(command)];
+    out.hooks[event] = [...(existing ?? []), group(command)];
   }
   return out;
+}
+
+/**
+ * Codex variant of addAgentOfficeHooks: a plain command, no async or timeout (Codex's own
+ * Claude-hooks import drops async hooks, and it caps SessionEnd at 3 s). The script exits within 5 s.
+ */
+export function addCodexHooks(settings, command) {
+  return addAgentOfficeHooks(settings, command, CODEX_EVENTS, (cmd) => ({ hooks: [{ type: 'command', command: cmd }] }));
+}
+
+/** ~/.codex/hooks.json, or $CODEX_HOME/hooks.json. */
+export function codexHooksFile() {
+  return path.join(process.env.CODEX_HOME || path.join(os.homedir(), '.codex'), 'hooks.json');
 }
 
 /** Just the "hooks" entries Agent Office 3D adds (for --dry-run / docs). */

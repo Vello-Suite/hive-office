@@ -19,7 +19,8 @@
 //      AGENT_OFFICE_DEBUG=1 (diagnostics to stderr, never payload contents).
 //
 // The trailing "--agent-office-3d" argument in the installed command is only an
-// ownership marker for the uninstaller; argv is ignored here.
+// ownership marker for the uninstaller. "--provider codex" marks a hook installed in
+// ~/.codex/hooks.json: Codex sends the same payload shape, posted to /api/events/codex.
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
@@ -31,7 +32,14 @@ const STDIN_TIMEOUT_MS = 3000;
 const POST_TIMEOUT_MS = 1500;
 const HARD_EXIT_MS = 5000;
 const TOKEN_HEADER = 'x-agent-office-token';
-const PROVIDER = 'claude-code';
+const PROVIDERS = new Set(['claude-code', 'codex']);
+
+/** Provider named by "--provider <id>" (default claude-code); null for an unknown one. */
+export function providerFromArgv(argv) {
+  const i = argv.indexOf('--provider');
+  if (i === -1) return 'claude-code';
+  return PROVIDERS.has(argv[i + 1]) ? argv[i + 1] : null;
+}
 
 const SUBAGENT_TOOLS = new Set(['Agent', 'Task']);
 // Same list as SQUADS in shared/protocol.ts (this script cannot import TypeScript).
@@ -357,7 +365,7 @@ function readStdin() {
 
 // node:http instead of global fetch: same semantics (AbortController timeout),
 // but avoids loading undici, which costs ~30-40 ms per hook call on Windows.
-function post(port, token, envelope) {
+function post(provider, port, token, envelope) {
   return new Promise((resolve) => {
     const body = Buffer.from(JSON.stringify(envelope), 'utf8');
     const controller = new AbortController();
@@ -372,7 +380,7 @@ function post(port, token, envelope) {
         {
           host: '127.0.0.1',
           port,
-          path: `/api/events/${PROVIDER}`,
+          path: `/api/events/${provider}`,
           method: 'POST',
           headers: {
             'content-type': 'application/json',
@@ -398,6 +406,8 @@ function post(port, token, envelope) {
 
 async function main() {
   if (process.env.AGENT_OFFICE_DISABLED === '1') return debug('disabled via AGENT_OFFICE_DISABLED=1');
+  const provider = providerFromArgv(process.argv.slice(2));
+  if (!provider) return debug('unknown --provider');
   const text = await readStdin();
   if (!text || !text.trim()) return debug('empty or oversized stdin');
   let raw;
@@ -411,7 +421,7 @@ async function main() {
   const payload = sanitizePayload(raw, { shareFileNames: cfg.shareFileNames, companies: cfg.companies });
   if (!payload) return debug('not a recognizable hook event');
   rememberSquad(path.join(cfg.dataDir, 'squads'), payload);
-  await post(cfg.port, cfg.token, { v: 1, source: 'hook', ts: Date.now(), payload });
+  await post(provider, cfg.port, cfg.token, { v: 1, source: 'hook', ts: Date.now(), payload });
 }
 
 function isMainModule() {

@@ -42,10 +42,10 @@ function hookEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
   return { ...e, ...extra };
 }
 
-function runHook(stdin: string | null, extraEnv: Record<string, string> = {}) {
+function runHook(stdin: string | null, extraEnv: Record<string, string> = {}, args: string[] = []) {
   return new Promise<{ code: number | null; stdout: string; stderr: string; ms: number }>((resolve) => {
     const started = Date.now();
-    const child = spawn(process.execPath, [HOOK, '--agent-office-3d'], {
+    const child = spawn(process.execPath, [HOOK, ...args, '--agent-office-3d'], {
       env: hookEnv(extraEnv),
       stdio: ['pipe', 'pipe', 'pipe'],
       windowsHide: true,
@@ -351,5 +351,27 @@ describe('hook squad list', () => {
   it('matches SQUADS in shared/protocol.ts', () => {
     const list = /const SQUADS = new Set\(\[([^\]]*)\]/.exec(fs.readFileSync(HOOK, 'utf8'))?.[1] ?? '';
     expect([...list.matchAll(/'([a-z]+)'/g)].map((m) => m[1]).sort()).toEqual([...SQUADS].sort());
+  });
+});
+
+describe('hook --provider', () => {
+  const payload = { session_id: SID, cwd: '/tmp/x', hook_event_name: 'Stop', permission_mode: 'default' };
+
+  it('posts Codex events to the codex endpoint', async () => {
+    writeConfig(port);
+    received.length = 0;
+    const r = await runHook(JSON.stringify(payload), {}, ['--provider', 'codex']);
+    expect(r.code).toBe(0);
+    await waitFor(() => received.length === 1);
+    expect(received[0].url).toBe('/api/events/codex');
+  });
+
+  it('sends nothing for an unknown provider', async () => {
+    writeConfig(port);
+    received.length = 0;
+    const r = await runHook(JSON.stringify(payload), {}, ['--provider', 'nope']);
+    expect(r.code).toBe(0);
+    await new Promise((res) => setTimeout(res, 300));
+    expect(received).toHaveLength(0);
   });
 });

@@ -26,6 +26,9 @@ import {
 } from './lib/paths.mjs';
 import {
   AGENT_OFFICE_EVENTS,
+  CODEX_EVENTS,
+  addCodexHooks,
+  codexHooksFile,
   HOOK_FILE_NAME,
   SettingsError,
   addAgentOfficeHooks,
@@ -112,6 +115,7 @@ export function reportClaude(result = detectClaude()) {
 function describeScope(scope) {
   if (scope === 'user') return `${c.bold('user')} ${c.yellow('— applies to ALL your Claude Code projects')}`;
   if (scope === 'project') return `${c.bold('project')} — only Claude Code sessions started in this project`;
+  if (scope === 'codex') return `${c.bold('codex')} — every Codex session (app and terminal)`;
   return `${c.bold('custom file')}`;
 }
 
@@ -137,7 +141,8 @@ async function getConsent({ yes, question, defaultYes = false }) {
   return confirm(question, defaultYes);
 }
 
-function scopeOf({ scope, settingsFile }) {
+function scopeOf({ scope, settingsFile, codex }) {
+  if (codex) return 'codex';
   return settingsFile ? 'custom' : scope;
 }
 
@@ -179,21 +184,23 @@ function assertProjectDir(project) {
  * @returns {Promise<{ status: 'installed'|'unchanged'|'dry-run'|'cancelled', settingsFile: string, backup?: string }>}
  */
 export async function installHooks(opts) {
-  const { scope, shared = false, settingsFile, yes = false, dryRun = false, checkClaude = true } = opts;
-  if (!settingsFile && scope !== 'user' && scope !== 'project') {
+  const { scope, shared = false, settingsFile, yes = false, dryRun = false, checkClaude = true, codex = false } = opts;
+  if (!codex && !settingsFile && scope !== 'user' && scope !== 'project') {
     throw new SettingsError('Choose where to install: --scope user, --scope project or --settings-file <path>.', {
       code: 'BAD_SCOPE',
     });
   }
-  const project = scope === 'project' && !settingsFile ? assertProjectDir(opts.project) : undefined;
-  const target = settingsFileFor({ scope, project, shared, settingsFile });
-  const kind = scopeOf({ scope, settingsFile });
+  const project = !codex && scope === 'project' && !settingsFile ? assertProjectDir(opts.project) : undefined;
+  const target = codex ? codexHooksFile() : settingsFileFor({ scope, project, shared, settingsFile });
+  const kind = scopeOf({ scope, settingsFile, codex });
+  const events = codex ? CODEX_EVENTS : AGENT_OFFICE_EVENTS;
+  const addHooks = codex ? addCodexHooks : addAgentOfficeHooks;
 
   const current = readSettings(target); // throws a friendly SettingsError on invalid JSON
   const existed = fs.existsSync(target);
   const hookPath = installedHookPath();
-  const command = buildHookCommand(hookPath);
-  const next = addAgentOfficeHooks(current, command);
+  const command = buildHookCommand(hookPath, codex ? 'codex' : 'claude-code');
+  const next = addHooks(current, command);
 
   if (dryRun) {
     log();
@@ -208,14 +215,16 @@ export async function installHooks(opts) {
 
   const unchanged = existed && JSON.stringify(current) === JSON.stringify(next);
   log();
-  log(c.bold('Claude Code hook installation'));
+  log(c.bold(codex ? 'Codex hook installation' : 'Claude Code hook installation'));
   info(`Scope:   ${describeScope(kind)}`);
   info(`File:    ${c.bold(target)} ${existed ? '' : c.dim('(will be created)')}`);
-  info(`Adds:    one async hook for each of ${AGENT_OFFICE_EVENTS.length} events:`);
-  hint(AGENT_OFFICE_EVENTS.join(', '));
+  info(`Adds:    one ${codex ? '' : 'async '}hook for each of ${events.length} events:`);
+  hint(events.join(', '));
   info(`Runs:    ${c.cyan(command)}`);
-  hint('Async: never blocks or slows Claude Code. Sends only sanitized metadata (no prompts, code,');
-  hint('commands or tool output) to the local service on 127.0.0.1. Silently does nothing if it is off.');
+  if (codex) hint('Runs inline (Codex has no async hooks) and exits within 5 s, usually in well under 100 ms.');
+  else hint('Async: never blocks or slows Claude Code.');
+  hint('Sends only sanitized metadata (no prompts, code, commands or tool output) to the local');
+  hint('service on 127.0.0.1. Silently does nothing if it is off.');
   info('Keeps:   every other setting and hook (model, permissions, env, your own hooks...).');
   info(`Backup:  the current file is copied to ${backupsDir()} first.`);
   if (kind === 'user') warn('User scope: the hooks will run for ALL projects where you use Claude Code.');
@@ -248,7 +257,7 @@ export async function installHooks(opts) {
   // before writing so those changes are kept, not overwritten by the stale copy.
   const fresh = readSettings(target);
   const freshExisted = fs.existsSync(target);
-  const freshNext = addAgentOfficeHooks(fresh, command);
+  const freshNext = addHooks(fresh, command);
   const freshUnchanged = freshExisted && JSON.stringify(fresh) === JSON.stringify(freshNext);
 
   let backup;
@@ -264,7 +273,8 @@ export async function installHooks(opts) {
   }
   recordInstallation({ settingsFile: target, scope: kind, createdFile: !freshExisted });
 
-  if (checkClaude) reportClaude();
+  if (codex) warn('Codex runs new hooks only after you approve them once: type /hooks in Codex (or accept the review prompt in the app).');
+  else if (checkClaude) reportClaude();
   return { status: freshUnchanged ? 'unchanged' : 'installed', settingsFile: target, backup };
 }
 
@@ -277,7 +287,8 @@ function uniquePaths(paths) {
 }
 
 /** Settings files to inspect for uninstall. */
-export function uninstallTargets({ scope, project, shared, settingsFile } = {}) {
+export function uninstallTargets({ scope, project, shared, settingsFile, codex } = {}) {
+  if (codex) return [codexHooksFile()];
   if (settingsFile) return [path.resolve(settingsFile)];
   if (scope === 'user') return [userSettingsFile()];
   if (scope === 'project') {
@@ -490,6 +501,7 @@ Options:
                           the command embeds YOUR absolute home path, and every teammate
                           must run setup themselves)
   --settings-file <path>  explicit settings file (advanced)
+  --codex                 Codex instead of Claude Code (~/.codex/hooks.json, or $CODEX_HOME)
   --yes, -y               do not ask for confirmation
   --dry-run               show the resulting hooks block, write nothing
   --purge                 (uninstall) also delete the copied hook script
@@ -507,6 +519,7 @@ export function parseCli(argv) {
       project: { type: 'string' },
       shared: { type: 'boolean', default: false },
       'settings-file': { type: 'string' },
+      codex: { type: 'boolean', default: false },
       yes: { type: 'boolean', short: 'y', default: false },
       'dry-run': { type: 'boolean', default: false },
       purge: { type: 'boolean', default: false },
@@ -524,6 +537,7 @@ export function parseCli(argv) {
     project: values.project,
     shared: values.shared,
     settingsFile: values['settings-file'],
+    codex: values.codex,
     yes: values.yes,
     dryRun: values['dry-run'],
     purge: values.purge,
@@ -549,9 +563,9 @@ async function main(argv) {
   try {
     switch (args.command) {
       case 'install': {
-        banner('Claude Code hooks', 'Connects Claude Code to your local Agent Office.');
+        banner(args.codex ? 'Codex hooks' : 'Claude Code hooks', `Connects ${args.codex ? 'Codex' : 'Claude Code'} to your local Agent Office.`);
         let target = { scope: args.scope, project: args.project };
-        if (!args.settingsFile && !args.scope) {
+        if (!args.codex && !args.settingsFile && !args.scope) {
           if (!isInteractive()) {
             throw new UserAbort(
               'No changes were made. Choose a scope explicitly: --scope project (this project only) ' +
@@ -570,13 +584,13 @@ async function main(argv) {
           log();
           ok(c.bold('Done.'));
           hint(`1. Start the office:        ${cmd('npm start')}  ->  http://127.0.0.1:${effectivePort(readConfig())}`);
-          hint('2. Start a NEW Claude Code session (running sessions keep their old hooks).');
+          hint(`2. Start a NEW ${args.codex ? 'Codex' : 'Claude Code'} session (running sessions keep their old hooks).`);
           hint(`3. Check anytime with:      ${cmd('npm run hooks:status')}`);
         }
         return 0;
       }
       case 'uninstall': {
-        banner('Remove Claude Code hooks');
+        banner(args.codex ? 'Remove Codex hooks' : 'Remove Claude Code hooks');
         const r = await uninstallHooks(args);
         return r.errors.length > 0 ? 1 : 0;
       }
