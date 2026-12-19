@@ -1,9 +1,13 @@
 import { EventEmitter } from 'node:events';
+import fs from 'node:fs';
 import { PassThrough } from 'node:stream';
 import type { ChildProcessWithoutNullStreams } from 'node:child_process';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startServer, type RunningServer } from '../server/app.ts';
 import { buildPrompt, claudeArgs, createClaudeCodeChat, type SpawnFn } from '../server/chat/claude-code.ts';
+import { codexArgs, codexPrompt, createCodexChat } from '../server/chat/codex.ts';
+import { createChatRegistry } from '../server/chat/index.ts';
+import { findCliBinary } from '../server/chat/run-cli.ts';
 import type { AgentChatAdapter } from '../server/chat/types.ts';
 import { CHAT_TOKEN_HEADER, parseChatBody, type ChatInfo, type ChatStreamEvent } from '../shared/chat.ts';
 import { OUTSIDE_COMPANY, TOKEN_HEADER, type AgentSnapshot } from '../shared/protocol.ts';
@@ -270,5 +274,99 @@ describe('Claude Code chat adapter', () => {
     const hanging = createClaudeCodeChat({ resolveBin: () => '/c', spawnFn: fakeSpawn([], {}) });
     setTimeout(() => ac.abort(), 20);
     expect((await run(hanging, agentFor(projectDir), ac.signal)).at(-1)).toEqual({ type: 'error', code: 'aborted' });
+  });
+});
+
+/* ---------------------------- Codex adapter -------------------------------- */
+
+const CODEX_SESSION = '01a28c29-569d-7f82-8f48-d0a6c90f7b9c';
+const codexAgent = (cwd: string, over: Partial<AgentSnapshot> = {}) =>
+  agentFor(cwd, { key: `codex:${CODEX_SESSION}`, provider: 'codex', sessionId: CODEX_SESSION, name: 'Iris', squad: 'themes', ...over });
+
+describe('Codex chat adapter', () => {
+  it('runs an ephemeral, read-only fork of the session that cannot ask for approval, without a shell', async () => {
+    const rec: { cmd?: string; args?: string[]; opts?: Record<string, unknown>; stdin?: string } = {};
+    const adapter = createCodexChat({
+      resolveBin: () => '/opt/homebrew/bin/codex',
+      spawnFn: fakeSpawn(
+        [
+          { type: 'thread.started', thread_id: 'fork-1' },
+          'Reading additional input from stdin.',
+          { type: 'item.completed', item: { id: 'i0', type: 'agent_message', text: 'Vou olhar.', phase: 'commentary' } },
+          { type: 'item.completed', item: { id: 'i1', type: 'command_execution', command: 'cat a', status: 'completed' } },
+          { type: 'item.completed', item: { id: 'i2', type: 'agent_message', text: 'Estou no tema LAYER.', phase: 'final_answer' } },
+          { type: 'turn.completed', usage: {} },
+        ],
+        rec,
+      ),
+    });
+    const out = await run(adapter, codexAgent(projectDir));
+    expect(rec.cmd).toBe('/opt/homebrew/bin/codex');
+    expect(rec.args).toEqual(codexArgs(CODEX_SESSION));
+    expect(rec.args?.slice(0, 1)).toEqual(['exec']);
+    expect(rec.args?.[rec.args.indexOf('-s') + 1]).toBe('read-only');
+    for (const flag of ['--ephemeral', '--ignore-user-config', '--json']) expect(rec.args).toContain(flag);
+    expect(rec.args).toContain('approval_policy="on-request"');
+    expect(rec.args).toContain('approvals_reviewer="user"');
+    expect(rec.args?.slice(-3)).toEqual(['fork', CODEX_SESSION, '-']);
+    expect(rec.opts?.shell).toBe(false);
+    expect(rec.opts?.cwd).toBe(projectDir);
+    expect((rec.opts?.env as Record<string, string>).AGENT_OFFICE_DISABLED).toBe('1');
+    expect(rec.stdin).toBe(codexPrompt({ message: 'what are you doing?', history: [{ role: 'agent', text: 'hello' }], locale: 'pt-BR' }));
+    expect(rec.stdin).toContain('what are you doing?');
+    expect(rec.args?.join(' ')).not.toContain('what are you doing');
+    expect(out).toEqual([{ type: 'start' }, { type: 'done', text: 'Estou no tema LAYER.' }]);
+  });
+
+  it('answers with the last message when the CLI gives no phase', async () => {
+    const adapter = createCodexChat({
+      resolveBin: () => '/c',
+      spawnFn: fakeSpawn(
+        [
+          { type: 'item.completed', item: { type: 'agent_message', text: 'primeira' } },
+          { type: 'item.completed', item: { type: 'agent_message', text: 'última' } },
+          { type: 'turn.completed' },
+        ],
+        {},
+      ),
+    });
+    expect((await run(adapter, codexAgent(projectDir))).at(-1)).toEqual({ type: 'done', text: 'última' });
+  });
+
+  it('reports a failed turn, an end without an answer, a missing CLI and bad agents', async () => {
+    const failed = createCodexChat({ resolveBin: () => '/c', spawnFn: fakeSpawn([{ type: 'turn.failed', error: { message: 'x' } }], {}) });
+    expect((await run(failed, codexAgent(projectDir))).at(-1)).toEqual({ type: 'error', code: 'agent_failed' });
+
+    const commentaryOnly = createCodexChat({
+      resolveBin: () => '/c',
+      spawnFn: fakeSpawn([{ type: 'item.completed', item: { type: 'agent_message', text: 'Vou olhar.', phase: 'commentary' } }], {}),
+    });
+    expect((await run(commentaryOnly, codexAgent(projectDir))).at(-1)).toEqual({ type: 'error', code: 'agent_failed' });
+
+    expect(await run(createCodexChat({ resolveBin: () => null }), codexAgent(projectDir))).toEqual([{ type: 'error', code: 'cli_not_found' }]);
+    const adapter = createCodexChat({ resolveBin: () => '/c', spawnFn: fakeSpawn([], {}) });
+    expect(await run(adapter, codexAgent(projectDir, { sessionId: '-h' }))).toEqual([{ type: 'error', code: 'unknown_agent' }]);
+    expect(await run(adapter, codexAgent(projectDir, { projectPath: undefined }))).toEqual([{ type: 'error', code: 'no_project' }]);
+  });
+
+  it('is registered: Codex agents can chat, unknown providers cannot', () => {
+    const lookup = createChatRegistry();
+    expect(lookup('codex')?.implemented).toBe(true);
+    expect(lookup('antigravity')).toBeUndefined();
+  });
+});
+
+describe('findCliBinary', () => {
+  it('takes an absolute override first, then PATH, and never a relative override', () => {
+    const tmp = makeTempDir('agent-office-bin-');
+    try {
+      const bin = `${tmp.dir}/codex`;
+      fs.writeFileSync(bin, '');
+      expect(findCliBinary('codex', 'AGENT_OFFICE_CODEX_BIN', { AGENT_OFFICE_CODEX_BIN: bin, PATH: '' }, 'darwin')).toBe(bin);
+      expect(findCliBinary('codex', 'AGENT_OFFICE_CODEX_BIN', { AGENT_OFFICE_CODEX_BIN: 'codex', PATH: tmp.dir }, 'darwin')).toBe(bin);
+      expect(findCliBinary('codex', 'AGENT_OFFICE_CODEX_BIN', { PATH: '/nowhere' }, 'darwin')).toBeNull();
+    } finally {
+      tmp.cleanup();
+    }
   });
 });

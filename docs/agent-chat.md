@@ -5,7 +5,7 @@ ask it something: what it is doing, why, what comes next. The answer appears typ
 over the agent's head and in the chat panel.
 
 **Chat is off by default.** Everything else in Agent Office 3D only reads hook events and uses
-no AI tokens; chat is the one feature that runs Claude Code, so you turn it on yourself.
+no AI tokens; chat is the one feature that runs Claude Code (or Codex), so you turn it on yourself.
 
 ## Who answers
 
@@ -72,8 +72,35 @@ a prompt you type in a terminal. The office itself still stores nothing and send
 anywhere else. The agent's monitor in "see as the agent" mode keeps the usual rules: tool names,
 task titles, file **names** only with `shareFileNames`, never commands or file contents.
 
+## OpenAI Codex agents
+
+Codex agents answer the same way, through a copy of their thread. Each message runs, in the
+agent's project folder:
+
+```
+codex exec -s read-only --ephemeral --ignore-user-config --skip-git-repo-check \
+           -c approval_policy="on-request" -c approvals_reviewer="user" \
+           --json fork <session id> -
+```
+
+- `fork`: a **copy** of the thread answers; the thread in your terminal or the Codex app is never
+  touched. `--ephemeral`: the copy is not saved.
+- `-s read-only`: the copy's shell can read files but not write, even when the original thread
+  runs with `workspace-write`.
+- `--ignore-user-config`: no MCP servers, hooks or project trust from `~/.codex/config.toml`.
+- Approval on request, reviewed by you: `codex exec` cannot ask you, so it **rejects** every
+  approval request. Writes and calls to the connectors of your ChatGPT account fail closed.
+- **Limit:** Codex has no tool allowlist like Claude Code's `--tools`. The account connectors stay
+  visible to the copy; what stops them is the approval rejection. Re-check this after a Codex
+  upgrade.
+
+It uses the Codex login already on your machine. When the service runs under launchd (macOS),
+its PATH has no Homebrew: set `AGENT_OFFICE_CODEX_BIN` (and `AGENT_OFFICE_CLAUDE_BIN`) to the
+absolute path of the executable in the service environment.
+
 ## Other agents
 
-The chat goes through a small adapter interface (`server/chat/types.ts`, `AgentChatAdapter`).
-Only Claude Code is implemented; OpenAI Codex and Google Antigravity are registered as
-*not implemented* stubs. See [ROADMAP.md](../ROADMAP.md).
+The chat goes through a small adapter interface (`server/chat/types.ts`, `AgentChatAdapter`);
+spawning, timeouts and aborts live in `server/chat/run-cli.ts`. Claude Code and OpenAI Codex are
+implemented; Google Antigravity is registered as a *not implemented* stub. See
+[ROADMAP.md](../ROADMAP.md).

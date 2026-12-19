@@ -17,25 +17,13 @@
  *  - spawn without a shell, arguments as an array, message via stdin: nothing is interpolated
  *    into a command line. Uses the Claude Code login already on this machine (no API key).
  */
-import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptionsWithoutStdio } from 'node:child_process';
-import fs from 'node:fs';
 import path from 'node:path';
-import type { ChatStreamEvent } from '../../shared/chat.ts';
+import { isFile, runCliChat, type CliChatOptions, type LineParser } from './run-cli.ts';
 import type { AgentChatAdapter, ChatRequest } from './types.ts';
 
-export const CHAT_TIMEOUT_MS = 180_000;
-/** Never starts with "-": it is passed as the value of --resume and must not read as a flag. */
-const SESSION_ID = /^[A-Za-z0-9_][A-Za-z0-9_-]{0,127}$/;
-const MAX_REPLY_CHARS = 8000;
+export { CHAT_TIMEOUT_MS, type SpawnFn } from './run-cli.ts';
 
-export type SpawnFn = (cmd: string, args: string[], opts: SpawnOptionsWithoutStdio) => ChildProcessWithoutNullStreams;
-
-export interface ClaudeChatOptions {
-  spawnFn?: SpawnFn;
-  /** Absolute path of the claude executable; resolved from PATH when omitted. */
-  resolveBin?: () => string | null;
-  timeoutMs?: number;
-}
+export type ClaudeChatOptions = Partial<CliChatOptions>;
 
 export function systemPrompt(locale: 'en' | 'pt-BR'): string {
   const lang = locale === 'pt-BR' ? 'Brazilian Portuguese' : 'English';
@@ -110,137 +98,24 @@ export function findClaudeBinary(env: NodeJS.ProcessEnv = process.env, platform:
   return null;
 }
 
-function isFile(p: string): boolean {
-  try {
-    return fs.statSync(p).isFile();
-  } catch {
-    return false;
+/** One reply = text deltas from the stream, then the final `result` line. */
+const claudeParser: LineParser = (j) => {
+  if (j.type === 'stream_event') {
+    const ev = j.event as { type?: string; delta?: { type?: string; text?: unknown } } | undefined;
+    if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && typeof ev.delta.text === 'string') return { delta: ev.delta.text };
+    return null;
   }
-}
-
-function isDir(p: string): boolean {
-  try {
-    return fs.statSync(p).isDirectory();
-  } catch {
-    return false;
-  }
-}
+  if (j.type === 'result') return j.is_error === true ? { failed: true } : { final: typeof j.result === 'string' ? j.result : '' };
+  return null;
+};
 
 export function createClaudeCodeChat(opts: ClaudeChatOptions = {}): AgentChatAdapter {
-  const spawnFn: SpawnFn = opts.spawnFn ?? ((cmd, args, o) => spawn(cmd, args, o));
-  const resolveBin = opts.resolveBin ?? (() => findClaudeBinary());
-  const timeoutMs = opts.timeoutMs ?? CHAT_TIMEOUT_MS;
-
+  const cli: CliChatOptions = { ...opts, resolveBin: opts.resolveBin ?? (() => findClaudeBinary()) };
   return {
     id: 'claude-code',
     displayName: 'Claude Code',
     implemented: true,
-    send(req, emit, signal) {
-      return new Promise<void>((resolve) => {
-        let finished = false;
-        const finish = (e?: ChatStreamEvent) => {
-          if (finished) return;
-          finished = true;
-          if (e) emit(e);
-          resolve();
-        };
-        const { agent } = req;
-        if (!SESSION_ID.test(agent.sessionId)) return finish({ type: 'error', code: 'unknown_agent' });
-        const cwd = agent.projectPath;
-        if (!cwd || !path.isAbsolute(cwd) || !isDir(cwd)) return finish({ type: 'error', code: 'no_project' });
-        const bin = resolveBin();
-        if (!bin) return finish({ type: 'error', code: 'cli_not_found' });
-        if (signal.aborted) return finish({ type: 'error', code: 'aborted' });
-
-        let child: ChildProcessWithoutNullStreams;
-        try {
-          child = spawnFn(bin, claudeArgs(agent.sessionId, req.locale), {
-            cwd,
-            env: { ...process.env, AGENT_OFFICE_DISABLED: '1' },
-            windowsHide: true,
-            shell: false,
-          });
-        } catch {
-          return finish({ type: 'error', code: 'cli_not_found' });
-        }
-
-        let reply = '';
-        let buffer = '';
-        let gotResult = false;
-        const kill = () => {
-          try {
-            child.kill();
-          } catch {
-            // already gone
-          }
-        };
-        const timer = setTimeout(() => {
-          kill();
-          finish({ type: 'error', code: 'timeout' });
-        }, timeoutMs);
-        timer.unref?.();
-        const onAbort = () => {
-          kill();
-          finish({ type: 'error', code: 'aborted' });
-        };
-        signal.addEventListener('abort', onAbort, { once: true });
-        const cleanup = () => {
-          clearTimeout(timer);
-          signal.removeEventListener('abort', onAbort);
-        };
-
-        const onLine = (line: string) => {
-          if (!line.trim()) return;
-          let j: Record<string, unknown>;
-          try {
-            j = JSON.parse(line) as Record<string, unknown>;
-          } catch {
-            return;
-          }
-          if (j.type === 'stream_event') {
-            const ev = j.event as { type?: string; delta?: { type?: string; text?: unknown } } | undefined;
-            if (ev?.type === 'content_block_delta' && ev.delta?.type === 'text_delta' && typeof ev.delta.text === 'string') {
-              if (reply.length < MAX_REPLY_CHARS) {
-                const text = ev.delta.text.slice(0, MAX_REPLY_CHARS - reply.length);
-                reply += text;
-                emit({ type: 'delta', text });
-              }
-            }
-          } else if (j.type === 'result') {
-            gotResult = true;
-            const text = typeof j.result === 'string' ? j.result.slice(0, MAX_REPLY_CHARS) : reply;
-            cleanup();
-            if (j.is_error === true) finish({ type: 'error', code: 'agent_failed' });
-            else finish({ type: 'done', text: text || reply });
-          }
-        };
-
-        child.stdout.setEncoding('utf8');
-        child.stdout.on('data', (chunk: string) => {
-          buffer += chunk;
-          let nl = buffer.indexOf('\n');
-          while (nl >= 0) {
-            onLine(buffer.slice(0, nl));
-            buffer = buffer.slice(nl + 1);
-            nl = buffer.indexOf('\n');
-          }
-          if (buffer.length > 1_000_000) buffer = ''; // runaway line: drop it
-        });
-        // stderr is drained and discarded: it may contain user data and is never logged.
-        child.stderr.on('data', () => {});
-        child.on('error', (err: NodeJS.ErrnoException) => {
-          cleanup();
-          finish({ type: 'error', code: err.code === 'ENOENT' ? 'cli_not_found' : 'agent_failed' });
-        });
-        child.on('close', () => {
-          if (buffer) onLine(buffer);
-          cleanup();
-          if (!gotResult) finish(reply ? { type: 'done', text: reply } : { type: 'error', code: 'agent_failed' });
-        });
-        child.stdin.on('error', () => {});
-        emit({ type: 'start' });
-        child.stdin.end(buildPrompt(req), 'utf8');
-      });
-    },
+    send: (req, emit, signal) =>
+      runCliChat(req, emit, signal, cli, { args: (sessionId) => claudeArgs(sessionId, req.locale), input: buildPrompt(req), parser: claudeParser }),
   };
 }
