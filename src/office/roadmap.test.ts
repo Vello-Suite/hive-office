@@ -8,16 +8,15 @@ describe('roadmap board + maps registry', () => {
     expect(MAPS.filter((m) => m.status === 'planned').map((m) => m.id)).toEqual(['futuristic', 'house', 'spaceship']);
   });
 
-  it('board lists Codex, Antigravity, other agents, maps and credits @vellosuite', () => {
+  it('board lists Antigravity, other agents, maps and credits @vellosuite; Codex is done, so it is off the board', () => {
     const pt = roadmapLines('pt-BR');
     expect(pt.map((l) => l.text)).toEqual([
-      'Suporte ao OpenAI Codex',
       'Suporte ao Google Antigravity',
       'Outros agentes de IA',
       'Mais mapas: escritório futurista · casa · nave espacial',
       'Andares por pasta, salas por projeto',
     ]);
-    expect(pt[4].credit).toBe('sugestão de @vellosuite');
-    expect(roadmapLines('en')[3].text).toBe('More maps: futuristic office · house · spaceship');
+    expect(pt[3].credit).toBe('sugestão de @vellosuite');
+    expect(roadmapLines('en')[2].text).toBe('More maps: futuristic office · house · spaceship');
   });
 });

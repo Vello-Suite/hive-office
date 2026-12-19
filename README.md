@@ -50,7 +50,7 @@ driven by real Claude Code hook events, entirely on your own machine.
   Who answers is a **read-only copy of the agent's Claude Code session, with the same memory** —
   nothing you say reaches the agent in the terminal. Off by default, see
   [docs/agent-chat.md](docs/agent-chat.md).
-- **"Next versions" board** on the office wall: Codex and Antigravity support, other agents, more
+- **"Next versions" board** on the office wall: Antigravity support, other agents, more
   maps (futuristic office, house, spaceship) and floors/rooms by project. See [ROADMAP.md](ROADMAP.md).
 
 Every move between the overview, first person and the agent's eyes is a smooth 0.5 s transition.
@@ -82,8 +82,8 @@ isometric office, so you can tell at a glance.
 - **Demo mode** — a fully client-side simulator, always labeled
   **“DEMO MODE — SIMULATED DATA”**. The hosted site runs demo mode only.
 - **English and Português (BR)** across the whole interface.
-- **Provider-agnostic core** — a small adapter interface; Codex, OpenCode, Gemini CLI and
-  OpenClaw adapters are on the roadmap.
+- **Provider-agnostic core** — a small adapter interface; Claude Code and Codex are supported,
+  OpenCode, Gemini CLI and OpenClaw adapters are on the roadmap.
 
 ## Quick start
 
@@ -332,7 +332,8 @@ Deep dive: [docs/architecture.md](docs/architecture.md) · adapters: [docs/adapt
 
 - [x] Claude Code adapter with subagents, 3D office, demo mode, EN/PT-BR (v0.1)
 - [x] First person, see as the agent, opt-in chat with a read-only copy of the agent (v0.2)
-- [ ] OpenAI Codex and Google Antigravity support, then other agents
+- [x] OpenAI Codex: sessions in the office and chat with a read-only copy
+- [ ] Google Antigravity support, then other agents
 - [ ] More maps: futuristic office, house, spaceship
 - [ ] Floors per folder, rooms per project — suggested by [@vellosuite](https://github.com/vellosuite) ([#9](https://github.com/vitormenoli/agent-office-3d/issues/9))
 

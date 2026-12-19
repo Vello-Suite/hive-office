@@ -81,7 +81,7 @@ export const landingMessages: Messages = {
     'landing.features.i18n.body': 'The whole interface is available in English and Brazilian Portuguese, switchable at any time.',
     'landing.features.open.title': 'Open source, built for adapters',
     'landing.features.open.body':
-      'MIT licensed. A small adapter interface normalizes provider events, so Codex, OpenCode, Gemini CLI and OpenClaw can plug into the same office.',
+      'MIT licensed. A small adapter interface normalizes provider events, so Claude Code and Codex share the office today, and OpenCode, Gemini CLI and OpenClaw can plug in next.',
 
     'landing.how.kicker': 'how it works',
     'landing.how.title': 'From a hook event to a character on screen — all on your machine',
@@ -235,7 +235,7 @@ export const landingMessages: Messages = {
       'Live mode shows your real Claude Code sessions through the local service. Demo mode runs a simulator entirely in your browser and is always labeled “DEMO MODE — SIMULATED DATA”. The hosted website only offers demo mode.',
     'landing.faq.providers.q': 'Does it support Codex, Gemini CLI or other agents?',
     'landing.faq.providers.a':
-      'Claude Code is supported today. The office is provider-agnostic: adapters for Codex, OpenCode, Gemini CLI and OpenClaw are on the roadmap, and contributions are welcome.',
+      'Claude Code and OpenAI Codex are supported today. The office is provider-agnostic: adapters for OpenCode, Gemini CLI and OpenClaw are on the roadmap, and contributions are welcome.',
     'landing.faq.uninstall.q': 'How do I uninstall it?',
     'landing.faq.uninstall.a':
       'Run npm run uninstall. It removes only the Agent Office hook entries (backing up each settings file first) and the copied hook script; add --purge-data to also delete ~/.agent-office-3d. Then delete the cloned folder.',
@@ -367,7 +367,7 @@ export const landingMessages: Messages = {
     'landing.features.i18n.body': 'Toda a interface está disponível em inglês e português do Brasil, e você pode trocar a qualquer momento.',
     'landing.features.open.title': 'Código aberto, pronto para adaptadores',
     'landing.features.open.body':
-      'Licença MIT. Uma interface de adaptador pequena normaliza os eventos de cada provedor, para que Codex, OpenCode, Gemini CLI e OpenClaw possam entrar no mesmo escritório.',
+      'Licença MIT. Uma interface de adaptador pequena normaliza os eventos de cada provedor, para que Claude Code e Codex já dividam o escritório e OpenCode, Gemini CLI e OpenClaw possam entrar depois.',
 
     'landing.how.kicker': 'como funciona',
     'landing.how.title': 'De um evento de hook a um personagem na tela — tudo na sua máquina',
@@ -521,7 +521,7 @@ export const landingMessages: Messages = {
       'O modo ao vivo mostra suas sessões reais do Claude Code através do serviço local. O modo demonstração roda um simulador inteiramente no navegador e sempre exibe “MODO DEMONSTRAÇÃO — DADOS SIMULADOS”. O site hospedado oferece apenas o modo demonstração.',
     'landing.faq.providers.q': 'Funciona com Codex, Gemini CLI ou outros agentes?',
     'landing.faq.providers.a':
-      'Hoje o Claude Code é suportado. O escritório não depende de provedor: adaptadores para Codex, OpenCode, Gemini CLI e OpenClaw estão no roadmap, e contribuições são bem-vindas.',
+      'Hoje o Claude Code e o OpenAI Codex são suportados. O escritório não depende de provedor: adaptadores para OpenCode, Gemini CLI e OpenClaw estão no roadmap, e contribuições são bem-vindas.',
     'landing.faq.uninstall.q': 'Como desinstalo?',
     'landing.faq.uninstall.a':
       'Rode npm run uninstall. Ele remove apenas as entradas de hook do Agent Office (fazendo backup de cada arquivo de configurações antes) e o script de hook copiado; adicione --purge-data para apagar também ~/.agent-office-3d. Depois, apague a pasta clonada.',

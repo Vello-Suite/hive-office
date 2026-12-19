@@ -19,11 +19,11 @@ come from the community are credited here with the author's handle.
 
 ### More agents
 
-- [ ] **OpenAI Codex** — show Codex CLI sessions in the office (event adapter + chat adapter).
+- [x] **OpenAI Codex** — Codex CLI sessions show in the office (`npm run hooks:install -- --codex`) and answer the chat through a read-only copy (see docs/agent-chat.md).
 - [ ] **Google Antigravity** — same, for Antigravity agents.
 - [ ] **Other agents** — OpenCode, Gemini CLI, OpenClaw… The seams already exist:
-  `server/adapters/` (events) and `server/chat/` (`AgentChatAdapter`, chat). The Codex and
-  Antigravity chat adapters are registered as *not implemented* stubs.
+  `server/adapters/` (events) and `server/chat/` (`AgentChatAdapter`, chat). The Antigravity
+  chat adapter is registered as a *not implemented* stub.
 
 ### More maps
 

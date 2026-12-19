@@ -10,7 +10,6 @@ export interface RoadmapItem {
 }
 
 export const ROADMAP: readonly RoadmapItem[] = [
-  { key: 'roadmap.item.codex' },
   { key: 'roadmap.item.antigravity' },
   { key: 'roadmap.item.agents' },
   { key: 'roadmap.item.maps' },
