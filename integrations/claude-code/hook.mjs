@@ -37,7 +37,7 @@ const SUBAGENT_TOOLS = new Set(['Agent', 'Task']);
 // Same list as SQUADS in shared/protocol.ts (this script cannot import TypeScript).
 const SQUADS = new Set([
   'orchestrator', 'commercial', 'cs', 'marketing', 'product', 'finance',
-  'dev', 'infra', 'operations', 'quality', 'intelligence',
+  'dev', 'infra', 'operations', 'quality', 'intelligence', 'themes',
 ]);
 // Product folders under Projetos/ -> product tag.
 const PRODUCT_FOLDERS = [

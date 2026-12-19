@@ -35,6 +35,7 @@ export const appMessages: Messages = {
     'hive.squad.operations': 'Operations',
     'hive.squad.quality': 'Quality',
     'hive.squad.intelligence': 'Intelligence',
+    'hive.squad.themes': 'Themes',
 
     /* generic */
     'app.close': 'Close',
@@ -360,6 +361,7 @@ export const appMessages: Messages = {
     'hive.squad.operations': 'Operações',
     'hive.squad.quality': 'Qualidade',
     'hive.squad.intelligence': 'Inteligência',
+    'hive.squad.themes': 'Temas',
 
     /* generic */
     'app.close': 'Fechar',

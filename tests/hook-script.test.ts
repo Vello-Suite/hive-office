@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SQUADS } from '../shared/protocol.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const HOOK = path.join(ROOT, 'integrations', 'claude-code', 'hook.mjs');
@@ -344,4 +345,11 @@ describe('end to end: hook process -> local service -> engine (fixture replay)',
       await running.close();
     }
   }, 60_000);
+});
+
+describe('hook squad list', () => {
+  it('matches SQUADS in shared/protocol.ts', () => {
+    const list = /const SQUADS = new Set\(\[([^\]]*)\]/.exec(fs.readFileSync(HOOK, 'utf8'))?.[1] ?? '';
+    expect([...list.matchAll(/'([a-z]+)'/g)].map((m) => m[1]).sort()).toEqual([...SQUADS].sort());
+  });
 });

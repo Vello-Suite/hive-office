@@ -14,11 +14,12 @@ export const SQUAD_PERSONA: Record<SquadId, string> = {
   operations: 'Harper',
   quality: 'Nora',
   intelligence: 'Rex',
+  themes: 'Iris',
 };
 
-/** Rooms around the orchestrator on the map, top row then bottom row (5 + 5). */
+/** Rooms around the orchestrator on the map, top row then bottom row (6 + 5). */
 export const MAP_ROWS: readonly (readonly SquadId[])[] = [
-  ['commercial', 'cs', 'marketing', 'product', 'finance'],
+  ['commercial', 'cs', 'marketing', 'product', 'themes', 'finance'],
   ['dev', 'infra', 'operations', 'quality', 'intelligence'],
 ];
 

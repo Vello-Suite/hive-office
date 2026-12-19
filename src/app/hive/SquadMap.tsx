@@ -30,9 +30,9 @@ export function SquadMap({ floor }: { floor: string }) {
   return (
     <section aria-label={t('hive.plan.label')} className="absolute inset-0 z-10 overflow-auto bg-ink-950 px-4 pt-20 pb-6">
       {notice && <p className="mx-auto mb-3 max-w-6xl text-xs text-ink-400">{notice}</p>}
-      <div className="mx-auto grid max-w-6xl grid-cols-2 gap-3 md:grid-cols-5">
+      <div className="mx-auto grid max-w-6xl grid-cols-2 gap-3 md:grid-cols-6">
         {MAP_ROWS[0].map((s) => card(s))}
-        <div className="col-span-2 md:col-span-5 md:mx-auto md:w-2/5">{card('orchestrator', true)}</div>
+        <div className="col-span-2 md:col-span-6 md:mx-auto md:w-2/5">{card('orchestrator', true)}</div>
         {MAP_ROWS[1].map((s) => card(s))}
       </div>
     </section>

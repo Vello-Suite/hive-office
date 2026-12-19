@@ -1,8 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentSnapshot } from '../../../shared/protocol.ts';
-import { defaultFloor, floorList, seatAcrossRooms, tally } from './floors.ts';
+import { SQUADS, type AgentSnapshot } from '../../../shared/protocol.ts';
+import { defaultFloor, floorList, MAP_ROWS, SQUAD_PERSONA, seatAcrossRooms, tally } from './floors.ts';
 
 const agent = (company: string, state: AgentSnapshot['state'] = 'working') => ({ company, state }) as AgentSnapshot;
+
+describe('HIVE squads', () => {
+  it('puts every squad on the map exactly once, with its persona', () => {
+    expect(['orchestrator', ...MAP_ROWS.flat()].sort()).toEqual([...SQUADS].sort());
+    for (const s of SQUADS) expect(SQUAD_PERSONA[s]).toBeTruthy();
+    expect(SQUAD_PERSONA.themes).toBe('Iris');
+  });
+});
 
 describe('HIVE floor helpers', () => {
   const floors = [{ name: 'Pixel', hive: false }, { name: 'Vello Suite', hive: true }];
