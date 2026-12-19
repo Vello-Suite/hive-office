@@ -19,12 +19,10 @@ export interface ProjectGroup {
 const byName = (a: AgentSnapshot, b: AgentSnapshot) => a.name.localeCompare(b.name) || a.key.localeCompare(b.key);
 const byCreated = (a: AgentSnapshot, b: AgentSnapshot) => a.createdAt - b.createdAt || a.key.localeCompare(b.key);
 
-/** The sidebar lists every agent: floor and room only narrow the 3D scene, not the list. */
 export function groupAgents(agents: AgentSnapshot[], filters: Filters): ProjectGroup[] {
-  const listFilters: Filters = { ...filters, floor: undefined, room: undefined };
   const projects = new Map<string, Map<string, SessionGroup>>();
   for (const a of agents) {
-    if (!matchesFilters(a, listFilters)) continue;
+    if (!matchesFilters(a, filters)) continue;
     const pk = a.projectName ?? '';
     let sessions = projects.get(pk);
     if (!sessions) projects.set(pk, (sessions = new Map()));

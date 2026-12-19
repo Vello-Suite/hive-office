@@ -1,5 +1,5 @@
-/** HIVE squad personas and desk seating when one view shows more than one room. */
-import { roomKey, type AgentSnapshot, type SquadId } from '../../../shared/protocol.ts';
+/** HIVE squad personas, the Linear board grouped by squad, and desk seating across rooms. */
+import { SQUADS, roomKey, type AgentSnapshot, type Board, type BoardIssue, type SquadId } from '../../../shared/protocol.ts';
 
 /** Persona that runs each squad room (HIVE CLAUDE.md). */
 export const SQUAD_PERSONA: Record<SquadId, string> = {
@@ -35,4 +35,13 @@ export function seatAcrossRooms<T extends Pick<AgentSnapshot, 'key' | 'company' 
     seat.set(a.key, d);
   }
   return agents.map((a) => (seat.has(a.key) && seat.get(a.key) !== a.deskIndex ? { ...a, deskIndex: seat.get(a.key)! } : a));
+}
+
+/** The board's issues grouped by squad, in SQUADS order; squads without issues are left out. */
+export function boardBySquad(board: Board | undefined): { squad: SquadId; issues: BoardIssue[] }[] {
+  if (!board) return [];
+  return SQUADS.flatMap((squad) => {
+    const issues = board.issues[squad] ?? [];
+    return issues.length ? [{ squad, issues }] : [];
+  });
 }

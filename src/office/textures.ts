@@ -688,7 +688,18 @@ export function boardTexture(title: string, issues: { id: string; title: string 
     if (issues.length === 0) {
       ctx.font = `500 34px ${SANS}`;
       ctx.fillStyle = '#9aa29a';
-      ctx.fillText(empty, 32, 150);
+      // The empty line can be a long status notice: wrap it by words to the board width.
+      let line = '';
+      let y = 150;
+      for (const word of empty.split(' ')) {
+        const next = line ? `${line} ${word}` : word;
+        if (line && ctx.measureText(next).width > w - 64) {
+          ctx.fillText(line, 32, y);
+          y += 46;
+          line = word;
+        } else line = next;
+      }
+      ctx.fillText(line, 32, y);
     }
     const rows = issues.slice(0, 5);
     rows.forEach((i, n) => {
