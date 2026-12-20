@@ -107,6 +107,14 @@ describe('Ponte', () => {
     expect((await ponte.escutarEthan()).map((m) => m.texto)).toEqual(['resposta guardada']);
   });
 
+  it('troca de conversa da Iris vira aviso uma vez e fica no estado', () => {
+    const { ponte } = montar();
+    ponte.conversaDaIris({ id: 'a', titulo: 'LAYER' });
+    ponte.conversaDaIris({ id: 'a', titulo: 'LAYER' });
+    expect(ponte.estado().mensagens.filter((m) => m.tipo === 'aviso')).toHaveLength(1);
+    expect(ponte.estado().conversaDaIris).toEqual({ id: 'a', titulo: 'LAYER' });
+  });
+
   it('texto vazio ou grande demais é recusado na entrada', () => {
     const { ponte } = montar();
     expect(() => ponte.doEthan('   ')).toThrow('vazia');

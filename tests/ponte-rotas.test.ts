@@ -26,7 +26,7 @@ beforeAll(async () => {
     quiet: true,
     chat: true,
     ponte: {
-      irisThreadId: 'conversa-de-teste',
+      pastas: ['/pasta/da/iris'],
       arquivo: path.join(dir, 'ponte.jsonl'),
       enviarParaIris: async (texto) => {
         recebidas.push(texto);

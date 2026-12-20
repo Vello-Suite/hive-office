@@ -21,10 +21,42 @@ import path from 'node:path';
 import WebSocket from 'ws';
 
 export interface OpcoesDoCodex {
-  threadId: string;
+  /** Conversa fixa (testes). Sem ela, a ponte escolhe pela pasta: ver `escolherConversa`. */
+  threadId?: string;
+  /** Pastas da Iris: a pasta exata e as de dentro; termina em "-" = qualquer pasta que comece assim. */
+  pastas?: string[];
+  aoEscolher?: (c: ConversaEscolhida) => void;
   socket?: string;
   timeoutMs?: number;
   aoPedirAprovacao?: (metodo: string) => void;
+}
+
+export interface ConversaEscolhida {
+  id: string;
+  titulo: string;
+}
+
+interface ConversaListada {
+  id: string;
+  cwd?: unknown;
+  updatedAt?: unknown;
+  name?: unknown;
+  preview?: unknown;
+}
+
+/**
+ * A conversa da Iris é a aberta (carregada no serviço do Codex) mais recente numa das pastas dela.
+ * Nenhuma = null: a ponte avisa, nunca manda para uma conversa qualquer.
+ */
+export function escolherConversa(abertas: ConversaListada[], pastas: string[]): ConversaEscolhida | null {
+  const daIris = (cwd: unknown) =>
+    typeof cwd === 'string' &&
+    pastas.some((p) => (p.endsWith('-') ? cwd.startsWith(p) : cwd === p || cwd.startsWith(`${p}/`)));
+  const quando = (c: ConversaListada) => (typeof c.updatedAt === 'number' ? c.updatedAt : 0);
+  const escolhida = abertas.filter((c) => daIris(c.cwd)).sort((a, b) => quando(b) - quando(a))[0];
+  if (!escolhida) return null;
+  const titulo = [escolhida.name, escolhida.preview].find((t) => typeof t === 'string' && t.trim());
+  return { id: escolhida.id, titulo: typeof titulo === 'string' ? titulo.trim().slice(0, 80) : 'sem título' };
 }
 
 export const SOCKET_DO_CODEX = path.join(os.homedir(), '.codex', 'app-server-control', 'app-server-control.sock');
@@ -115,8 +147,20 @@ export function enviarParaCodex(texto: string, opts: OpcoesDoCodex): Promise<str
       try {
         await pedir('initialize', { clientInfo: { name: 'hive-ponte', version: '1' } });
         ws.send(JSON.stringify({ method: 'initialized' }));
-        await pedir('thread/resume', { threadId: opts.threadId });
-        const r = await pedir('turn/start', { threadId: opts.threadId, input: [{ type: 'text', text: texto }] });
+        let threadId = opts.threadId;
+        if (!threadId) {
+          const carregadas = (await pedir('thread/loaded/list', {})) as { data?: unknown };
+          const ids = Array.isArray(carregadas?.data) ? carregadas.data.filter((x): x is string => typeof x === 'string') : [];
+          const lista = ids.length
+            ? ((await pedir('thread/list', { includedThreadIds: ids.slice(0, 100), sortKey: 'updated_at', useStateDbOnly: true })) as { data?: unknown })
+            : { data: [] };
+          const conversa = escolherConversa(Array.isArray(lista?.data) ? (lista.data as ConversaListada[]) : [], opts.pastas ?? []);
+          if (!conversa) return terminar(new Error('nenhuma conversa do Codex aberta numa pasta da Iris'));
+          opts.aoEscolher?.(conversa);
+          threadId = conversa.id;
+        }
+        await pedir('thread/resume', { threadId });
+        const r = await pedir('turn/start', { threadId, input: [{ type: 'text', text: texto }] });
         const id = (r as { turn?: { id?: unknown } } | undefined)?.turn?.id;
         turnoId = typeof id === 'string' && id ? id : null;
         if (!turnoId) return terminar(new Error('o Codex aceitou o turno sem devolver o id dele'));

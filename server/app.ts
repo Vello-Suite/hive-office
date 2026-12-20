@@ -104,10 +104,11 @@ export interface StartServerOptions {
   /** File where main agents are kept across restarts. Off when absent (tests). */
   agentsFile?: string;
   /**
-   * Ponte Ethan ↔ Iris (config.json `ponte.iris` = id da conversa do Codex). Só liga com o chat
-   * ligado (loopback). `enviarParaIris` troca o Codex de verdade nos testes.
+   * Ponte Ethan ↔ Iris (config.json `ponte.pastas` = pastas onde a Iris abre o Codex; a conversa
+   * é escolhida a cada fala). Só liga com o chat ligado (loopback). `enviarParaIris` troca o Codex
+   * de verdade nos testes.
    */
-  ponte?: { irisThreadId: string; arquivo?: string; enviarParaIris?: (texto: string) => Promise<string> };
+  ponte?: { pastas: string[]; arquivo?: string; enviarParaIris?: (texto: string) => Promise<string> };
 }
 
 export interface RunningServer {
@@ -228,7 +229,7 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   /* ------------------------------ ponte state ------------------------------ */
   let ponte: Ponte | null = null;
   if (opts.ponte && chatEnabled) {
-    const { irisThreadId, arquivo } = opts.ponte;
+    const { pastas, arquivo } = opts.ponte;
     const historico: MensagemDaPonte[] = [];
     if (arquivo && fs.existsSync(arquivo)) {
       for (const linha of fs.readFileSync(arquivo, 'utf8').split('\n')) {
@@ -255,7 +256,8 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
         opts.ponte.enviarParaIris ??
         ((texto) =>
           enviarParaCodex(texto, {
-            threadId: irisThreadId,
+            pastas,
+            aoEscolher: (c) => p.conversaDaIris(c),
             aoPedirAprovacao: () => p.aviso('A Iris pediu uma aprovação: responda no Codex. A ponte não aprova nada.'),
           })),
     });

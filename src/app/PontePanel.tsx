@@ -24,6 +24,7 @@ interface Estado {
   falasSemRicardo: number;
   limite: number;
   irisRespondendo: boolean;
+  conversaDaIris: { id: string; titulo: string } | null;
 }
 
 const NOME: Record<Mensagem['de'], string> = { ethan: 'Ethan', iris: 'Iris', ricardo: 'Você', ponte: 'Ponte' };
@@ -118,6 +119,11 @@ export function PontePanel({ onClose }: { onClose: () => void }) {
             {estado && !estado.pausada && `Aberta · ${estado.falasSemRicardo}/${estado.limite} falas sem você`}
             {estado?.irisRespondendo && ' · Iris respondendo…'}
           </p>
+          {estado?.conversaDaIris && (
+            <p className="mt-0.5 truncate text-[11px] text-ink-400" title={estado.conversaDaIris.id}>
+              Conversa da Iris: {estado.conversaDaIris.titulo}
+            </p>
+          )}
         </div>
         {estado?.pausada ? (
           <button type="button" onClick={() => agir('/continuar')} className="rounded-md bg-brand px-2.5 py-1.5 text-xs font-medium text-ink-950">

@@ -160,7 +160,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  let cfg: { host?: string; port: number; token: string; companies?: unknown; chat?: unknown; ponte?: { iris?: unknown } };
+  let cfg: { host?: string; port: number; token: string; companies?: unknown; chat?: unknown; ponte?: { pastas?: unknown } };
   try {
     cfg = ensureConfig();
   } catch (err) {
@@ -190,8 +190,8 @@ async function main(): Promise<void> {
       devMode: opts.devMode,
       chat: cfg.chat === true,
       ponte:
-        typeof cfg.ponte?.iris === 'string' && /^[0-9a-f-]{20,64}$/i.test(cfg.ponte.iris)
-          ? { irisThreadId: cfg.ponte.iris, arquivo: path.join(path.dirname(configPath()), 'ponte.jsonl') }
+        Array.isArray(cfg.ponte?.pastas) && cfg.ponte.pastas.length && cfg.ponte.pastas.every((p) => typeof p === 'string' && path.isAbsolute(p))
+          ? { pastas: cfg.ponte.pastas as string[], arquivo: path.join(path.dirname(configPath()), 'ponte.jsonl') }
           : undefined,
     });
   } catch (err) {
@@ -215,7 +215,7 @@ async function main(): Promise<void> {
   if (!opts.quiet) console.log(banner(running, opts, uiBuilt));
   // Configurada e desligada se diz sempre, mesmo em --quiet: senão a ponte parece quebrada.
   if (cfg.ponte && !running.ponteAtiva) {
-    console.error('  Ponte Ethan ↔ Iris configurada mas DESLIGADA: precisa de "chat": true e de "ponte.iris" com o id da conversa do Codex.');
+    console.error('  Ponte Ethan ↔ Iris configurada mas DESLIGADA: precisa de "chat": true e de "ponte.pastas" com as pastas (caminho completo) onde a Iris abre o Codex.');
   }
 
   let stopping = false;

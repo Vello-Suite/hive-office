@@ -31,6 +31,8 @@ export interface EstadoDaPonte {
   falasSemRicardo: number;
   limite: number;
   irisRespondendo: boolean;
+  /** Conversa do Codex que recebeu a última fala (escolhida pela pasta). */
+  conversaDaIris: { id: string; titulo: string } | null;
 }
 
 export interface OpcoesDaPonte {
@@ -65,6 +67,7 @@ export class Ponte {
   private filaDoEthan: MensagemDaPonte[] = [];
   private escutas: Array<(m: MensagemDaPonte[]) => void> = [];
   private ouvintes = new Set<() => void>();
+  private conversa: EstadoDaPonte['conversaDaIris'] = null;
 
   constructor(opts: OpcoesDaPonte) {
     this.opts = opts;
@@ -80,6 +83,7 @@ export class Ponte {
       falasSemRicardo: this.falasSemRicardo,
       limite: this.limite,
       irisRespondendo: this.irisRespondendo,
+      conversaDaIris: this.conversa,
     };
   }
 
@@ -120,6 +124,13 @@ export class Ponte {
     this.pausada = null;
     this.falasSemRicardo = 0;
     this.registrar('ponte', ['ethan', 'iris'], 'O Ricardo liberou a ponte.', 'aviso');
+  }
+
+  /** Registra a conversa escolhida; a troca vira aviso, para o Ricardo ver para onde a fala foi. */
+  conversaDaIris(c: { id: string; titulo: string }): void {
+    if (this.conversa?.id === c.id) return;
+    this.conversa = c;
+    this.registrar('ponte', [], `Falando com a conversa da Iris "${c.titulo}".`, 'aviso');
   }
 
   /** Aviso só para o painel (ex.: a Iris está esperando aprovação no Codex). */
