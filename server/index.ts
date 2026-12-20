@@ -136,6 +136,7 @@ function banner(running: RunningServer, opts: CliOptions, uiBuilt: boolean): str
     lines.push('  Agent chat: ON. Messages you type in the office are answered by a read-only copy of the');
     lines.push('  agent\'s Claude Code session (sent to Claude like anything you type in your terminal).');
   }
+  if (running.ponteAtiva) lines.push('  Ponte Ethan ↔ Iris: ON (scripts/ponte.mjs; painel no escritório).');
   if (!uiBuilt) lines.push('  Note: the web UI is not built yet. Run "npm run build" (or use "npm start").');
   if (opts.verbose) lines.push('  Verbose: logging event kinds and counts (never contents).');
   lines.push('  Press Ctrl+C to stop.', '');
@@ -159,7 +160,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  let cfg: { host?: string; port: number; token: string; companies?: unknown; chat?: unknown };
+  let cfg: { host?: string; port: number; token: string; companies?: unknown; chat?: unknown; ponte?: { iris?: unknown } };
   try {
     cfg = ensureConfig();
   } catch (err) {
@@ -188,6 +189,10 @@ async function main(): Promise<void> {
       allowedHosts: opts.allowedHosts,
       devMode: opts.devMode,
       chat: cfg.chat === true,
+      ponte:
+        typeof cfg.ponte?.iris === 'string' && /^[0-9a-f-]{20,64}$/i.test(cfg.ponte.iris)
+          ? { irisThreadId: cfg.ponte.iris, arquivo: path.join(path.dirname(configPath()), 'ponte.jsonl') }
+          : undefined,
     });
   } catch (err) {
     const e = err as NodeJS.ErrnoException;
@@ -208,6 +213,10 @@ async function main(): Promise<void> {
   }
 
   if (!opts.quiet) console.log(banner(running, opts, uiBuilt));
+  // Configurada e desligada se diz sempre, mesmo em --quiet: senão a ponte parece quebrada.
+  if (cfg.ponte && !running.ponteAtiva) {
+    console.error('  Ponte Ethan ↔ Iris configurada mas DESLIGADA: precisa de "chat": true e de "ponte.iris" com o id da conversa do Codex.');
+  }
 
   let stopping = false;
   const shutdown = (signal: string) => {

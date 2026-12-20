@@ -11,6 +11,7 @@ import OfficeCanvas from '../office/OfficeCanvas.tsx';
 import { useOfficeStore, type DataMode } from '../state/store.ts';
 import { CameraControls } from './CameraControls.tsx';
 import { ChatPanel } from './ChatPanel.tsx';
+import { PontePanel, usePonteDisponivel } from './PontePanel.tsx';
 import { DetailPanel } from './DetailPanel.tsx';
 import { BoardPanel } from './hive/BoardPanel.tsx';
 import { EnterOfficeButton, FirstPersonHud } from './FirstPersonHud.tsx';
@@ -40,6 +41,8 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [openMenu, setOpenMenu] = useState<OpenMenu>(null);
   const [offlineDismissed, setOfflineDismissed] = useState(false);
+  const ponteDisponivel = usePonteDisponivel() === true && mode !== 'demo';
+  const [ponteAberta, setPonteAberta] = useState(false);
   const fullscreen = useFullscreen();
 
   const sidebarOpen = isDesktop ? sidebarSetting : drawerOpen;
@@ -139,6 +142,16 @@ export default function OfficeApp({ mode }: { mode: DataMode }) {
           )}
 
           {overview && <EnterOfficeButton className="absolute bottom-3 left-3 z-10 max-sm:hidden" />}
+          {ponteDisponivel && !ponteAberta && (
+            <button
+              type="button"
+              onClick={() => setPonteAberta(true)}
+              className="absolute top-3 right-3 z-10 rounded-md border border-ink-700 bg-ink-900/90 px-2.5 py-1.5 text-xs font-medium text-ink-100 hover:border-brand/70"
+            >
+              Ponte Ethan ↔ Iris
+            </button>
+          )}
+          {ponteAberta && <PontePanel onClose={() => setPonteAberta(false)} />}
           <FirstPersonHud />
         </main>
 
