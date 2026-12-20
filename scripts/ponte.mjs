@@ -45,7 +45,7 @@ if (acao === 'enviar') {
   console.log(`enviado à Iris (#${m.id}). A resposta chega pelo "escutar".`);
 } else if (acao === 'escutar') {
   for (;;) {
-    const { mensagens } = await pedir('/escutar', { signal: AbortSignal.timeout(9 * 60_000) });
+    const { mensagens } = await pedir('/escutar', { signal: AbortSignal.timeout(4.5 * 60_000) });
     if (!mensagens?.length) continue;
     for (const m of mensagens) {
       const quem = { iris: 'Iris', ricardo: 'Ricardo', ponte: 'Ponte (aviso)' }[m.de] ?? m.de;

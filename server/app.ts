@@ -293,9 +293,10 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
     if (rota === '' || rota === 'escutar') {
       if (req.method !== 'GET') return sendError(res, 405, 'method_not_allowed', { Allow: 'GET' });
       if (rota === '') return sendJson(res, 200, ponte.estado());
-      // Espera longa: devolve quando chega fala para o Ethan, ou vazio depois de 8 min.
+      // Espera longa: devolve quando chega fala para o Ethan, ou vazio depois de 4 min (abaixo dos
+      // 5 min que o fetch do Node espera pelos cabeçalhos; o "escutar" pergunta de novo).
       const ac = new AbortController();
-      const relogio = setTimeout(() => ac.abort(), 8 * 60_000);
+      const relogio = setTimeout(() => ac.abort(), 4 * 60_000);
       res.on('close', () => ac.abort());
       const mensagens = await ponte.escutarEthan(ac.signal);
       clearTimeout(relogio);
