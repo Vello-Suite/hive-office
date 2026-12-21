@@ -29,6 +29,8 @@ async function pedir(caminho, init) {
   try {
     r = await fetch(`${base}${caminho}`, { ...init, headers: { ...headers, ...(init?.headers ?? {}) } });
   } catch (e) {
+    // Espera longa que estourou o próprio prazo: o "escutar" pergunta de novo.
+    if (init?.signal && e.name === 'TimeoutError') return { mensagens: [] };
     falhar(1, `o escritório não respondeu em ${base} (${e.cause?.code ?? e.message})`);
   }
   const corpo = await r.json().catch(() => ({}));

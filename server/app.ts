@@ -296,9 +296,8 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
       if (req.method !== 'GET') return sendError(res, 405, 'method_not_allowed', { Allow: 'GET' });
       if (rota === '') return sendJson(res, 200, ponte.estado());
       // Espera longa: devolve quando chega fala para o Ethan, ou vazio depois de 3 min (o "escutar"
-      // pergunta de novo). O "escutar" desiste em 4,5 min, abaixo dos 5 min que o fetch do Node
-      // espera pelos cabeçalhos. A folga é para o relógio do serviço em segundo plano, que o macOS
-      // atrasa: com 4 min, a resposta vazia chegou aos 281 s, depois de o "escutar" já ter desistido.
+      // pergunta de novo). Rodando como serviço, a resposta vazia já chegou perto dos 280 s; o
+      // "escutar" desiste em 4,5 min e, nesse caso, também pergunta de novo.
       const ac = new AbortController();
       const relogio = setTimeout(() => ac.abort(), 3 * 60_000);
       res.on('close', () => ac.abort());
