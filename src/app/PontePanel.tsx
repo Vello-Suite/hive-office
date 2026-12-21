@@ -23,6 +23,7 @@ interface Estado {
   pausada: null | 'limite' | 'ricardo';
   falasSemRicardo: number;
   limite: number;
+  janelaMs: number;
   irisRespondendo: boolean;
   conversaDaIris: { id: string; titulo: string } | null;
 }
@@ -115,8 +116,8 @@ export function PontePanel({ onClose }: { onClose: () => void }) {
           </h2>
           <p className="mt-1 text-[11px] text-ink-300">
             {estado?.pausada === 'ricardo' && 'Parada por você.'}
-            {estado?.pausada === 'limite' && `Parou sozinha depois de ${estado.limite} falas: libere para continuar.`}
-            {estado && !estado.pausada && `Aberta · ${estado.falasSemRicardo}/${estado.limite} falas sem você`}
+            {estado?.pausada === 'limite' && `Parou sozinha: ${estado.limite} falas em ${Math.round(estado.janelaMs / 60_000)} min, ritmo de laço. Libere para continuar.`}
+            {estado && !estado.pausada && `Aberta · ${estado.falasSemRicardo}/${estado.limite} falas nos últimos ${Math.round(estado.janelaMs / 60_000)} min`}
             {estado?.irisRespondendo && ' · Iris respondendo…'}
           </p>
           {estado?.conversaDaIris && (

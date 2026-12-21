@@ -8,7 +8,8 @@
  *   final do turno volta ao Ethan.
  * - Ricardo escreve pelo painel: a fala chega aos dois e libera a ponte.
  *
- * Travas: uma mensagem por vez para a Iris; para sozinha depois de `limite` falas sem o Ricardo;
+ * Travas: uma mensagem por vez para a Iris; para sozinha quando passam `limite` falas dentro de
+ * `janelaMs` sem o Ricardo, o ritmo de duas sessões respondendo uma à outra sem fim;
  * nenhuma aprovação passa por aqui (o pedido fica no Codex, com o Ricardo); falha vira aviso
  * visível, nunca resposta vazia.
  */
@@ -28,8 +29,10 @@ export interface EstadoDaPonte {
   mensagens: MensagemDaPonte[];
   /** null = aberta; 'limite' = parou sozinha; 'ricardo' = o Ricardo parou. */
   pausada: null | 'limite' | 'ricardo';
+  /** Falas dos dois dentro da janela, desde a última fala ou liberação do Ricardo. */
   falasSemRicardo: number;
   limite: number;
+  janelaMs: number;
   irisRespondendo: boolean;
   /** Conversa do Codex que recebeu a última fala (escolhida pela pasta). */
   conversaDaIris: { id: string; titulo: string } | null;
@@ -40,6 +43,8 @@ export interface OpcoesDaPonte {
   enviarParaIris: (texto: string) => Promise<string>;
   gravar?: (m: MensagemDaPonte) => void;
   limite?: number;
+  janelaMs?: number;
+  agora?: () => number;
   historico?: MensagemDaPonte[];
 }
 
@@ -58,10 +63,12 @@ const CABECALHO_PARA_IRIS: Record<'ethan' | 'ricardo', string> = {
 export class Ponte {
   private readonly opts: OpcoesDaPonte;
   private readonly limite: number;
+  private readonly janelaMs: number;
+  private readonly agora: () => number;
   private mensagens: MensagemDaPonte[];
   private proximoId: number;
   private pausada: EstadoDaPonte['pausada'] = null;
-  private falasSemRicardo = 0;
+  private falas: number[] = [];
   private filaDaIris: Array<{ de: 'ethan' | 'ricardo'; texto: string }> = [];
   private irisRespondendo = false;
   private filaDoEthan: MensagemDaPonte[] = [];
@@ -71,7 +78,9 @@ export class Ponte {
 
   constructor(opts: OpcoesDaPonte) {
     this.opts = opts;
-    this.limite = opts.limite ?? 10;
+    this.limite = opts.limite ?? 20;
+    this.janelaMs = opts.janelaMs ?? 10 * 60_000;
+    this.agora = opts.agora ?? Date.now;
     this.mensagens = (opts.historico ?? []).slice(-MAX_HISTORICO);
     this.proximoId = this.mensagens.reduce((m, x) => Math.max(m, x.id), 0) + 1;
   }
@@ -80,8 +89,9 @@ export class Ponte {
     return {
       mensagens: this.mensagens,
       pausada: this.pausada,
-      falasSemRicardo: this.falasSemRicardo,
+      falasSemRicardo: this.falasNaJanela().length,
       limite: this.limite,
+      janelaMs: this.janelaMs,
       irisRespondendo: this.irisRespondendo,
       conversaDaIris: this.conversa,
     };
@@ -106,7 +116,7 @@ export class Ponte {
   doRicardo(texto: string): MensagemDaPonte {
     const limpo = validar(texto);
     this.pausada = null;
-    this.falasSemRicardo = 0;
+    this.falas = [];
     const m = this.registrar('ricardo', ['ethan', 'iris'], limpo, 'mensagem');
     this.paraOEthan(m);
     this.filaDaIris.push({ de: 'ricardo', texto: limpo });
@@ -122,7 +132,7 @@ export class Ponte {
 
   continuar(): void {
     this.pausada = null;
-    this.falasSemRicardo = 0;
+    this.falas = [];
     this.registrar('ponte', ['ethan', 'iris'], 'O Ricardo liberou a ponte.', 'aviso');
   }
 
@@ -173,11 +183,23 @@ export class Ponte {
     if (!this.pausada) void this.entregarAIris();
   }
 
+  private falasNaJanela(): number[] {
+    const agora = this.agora();
+    this.falas = this.falas.filter((t) => agora - t < this.janelaMs);
+    return this.falas;
+  }
+
   private contarFala(): void {
-    this.falasSemRicardo += 1;
-    if (this.falasSemRicardo >= this.limite && !this.pausada) {
+    this.falas = [...this.falasNaJanela(), this.agora()];
+    if (this.falas.length >= this.limite && !this.pausada) {
       this.pausada = 'limite';
-      this.registrar('ponte', ['ethan', 'iris'], `A ponte parou depois de ${this.limite} falas: o Ricardo decide se continua.`, 'aviso');
+      const minutos = Math.round(this.janelaMs / 60_000);
+      this.registrar(
+        'ponte',
+        ['ethan', 'iris'],
+        `A ponte parou: ${this.limite} falas em ${minutos} min, ritmo de laço. O Ricardo decide se continua.`,
+        'aviso',
+      );
     }
   }
 

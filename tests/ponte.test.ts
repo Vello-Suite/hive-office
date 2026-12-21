@@ -19,11 +19,17 @@ function irisFalsa() {
 
 const esperar = () => new Promise((r) => setTimeout(r, 0));
 
-function montar(limite = 10) {
+function montar(limite = 10, relogio = { agora: 0 }) {
   const iris = irisFalsa();
   const gravadas: MensagemDaPonte[] = [];
-  const ponte = new Ponte({ enviarParaIris: (t) => iris.enviar(t), gravar: (m) => gravadas.push(m), limite });
-  return { iris, gravadas, ponte };
+  const ponte = new Ponte({
+    enviarParaIris: (t) => iris.enviar(t),
+    gravar: (m) => gravadas.push(m),
+    limite,
+    janelaMs: 60_000,
+    agora: () => relogio.agora,
+  });
+  return { iris, gravadas, ponte, relogio };
 }
 
 describe('Ponte', () => {
@@ -63,6 +69,19 @@ describe('Ponte', () => {
     ponte.continuar();
     expect(ponte.estado().pausada).toBe(null);
     expect(() => ponte.doEthan('três')).not.toThrow();
+  });
+
+  it('falas espaçadas não param a ponte: o limite conta só as da última janela', async () => {
+    const { iris, ponte, relogio } = montar(2);
+    ponte.doEthan('um');
+    await esperar();
+    relogio.agora = 61_000;
+    iris.responder('dois');
+    await esperar();
+    expect(ponte.estado().pausada).toBe(null);
+    relogio.agora = 122_000;
+    expect(() => ponte.doEthan('três')).not.toThrow();
+    expect(ponte.estado().pausada).toBe(null);
   });
 
   it('Parar do Ricardo corta a conversa; a fala dele chega aos dois e libera', async () => {
