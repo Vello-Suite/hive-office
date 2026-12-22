@@ -11,7 +11,7 @@ import { PALETTE } from '../materials.ts';
 import { BOARD_TEX, boardTexture, clockFaceTexture, logoTexture, posterTexture, tvTexture } from '../textures.ts';
 import { useOfficeStore } from '../../state/store.ts';
 import { useT } from '../../i18n/index.ts';
-import { SQUAD_PERSONA } from '../../app/hive/floors.ts';
+import { SQUAD_PERSONA, boardBySquad } from '../../app/hive/floors.ts';
 import { POSTERS } from './zones.ts';
 
 /** Board center height: the panel is taller than the logo it replaces, so it sits a bit higher. */
@@ -42,17 +42,19 @@ export function WallDecor({ glow }: { glow: number }) {
     [mats],
   );
 
-  // Inside a hive room the TV is the room's Linear board; clicking it opens the list.
+  // Live mode with the Linear board on: the logo panel becomes the board of every squad; clicking it
+  // opens the full list. No key or a Linear failure is written on the board, never an empty one.
   const t = useT();
-  const room = useOfficeStore((s) => s.filters.room ?? null);
-  const issues = useOfficeStore((s) => (s.filters.room ? s.connection.board?.issues[s.filters.room] : undefined));
+  const board = useOfficeStore((s) => s.connection.board);
   const setBoardOpen = useOfficeStore((s) => s.setBoardOpen);
   const boardMat = useMemo(() => {
-    if (!room) return null;
-    const m = new THREE.MeshBasicMaterial({ map: boardTexture(`${t(`hive.squad.${room}`)} · ${SQUAD_PERSONA[room]}`, issues ?? [], t('hive.board.empty')), toneMapped: false });
+    if (!board || board.status === 'off') return null;
+    const issues = boardBySquad(board).flatMap((g) => g.issues.map((i) => ({ id: i.id, title: `${SQUAD_PERSONA[g.squad]} · ${i.title}` })));
+    const empty = board.status === 'no-key' ? t('hive.board.noKey') : board.status === 'error' && !issues.length ? t('hive.board.error') : t('hive.board.empty');
+    const m = new THREE.MeshBasicMaterial({ map: boardTexture(board.status === 'error' ? `${t('hive.board.label')} · ${t('hive.board.stale')}` : t('hive.board.label'), issues, empty), toneMapped: false });
     m.color.setScalar(glow > 1 ? 1.25 : 1);
     return m;
-  }, [room, issues, glow, t]);
+  }, [board, glow, t]);
   useEffect(
     () => () => {
       boardMat?.map?.dispose();

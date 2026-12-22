@@ -1,25 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { AgentSnapshot } from '../../../shared/protocol.ts';
-import { defaultFloor, floorList, seatAcrossRooms, tally } from './floors.ts';
+import { SQUADS } from '../../../shared/protocol.ts';
+import { SQUAD_PERSONA, boardBySquad, seatAcrossRooms } from './floors.ts';
 
-const agent = (company: string, state: AgentSnapshot['state'] = 'working') => ({ company, state }) as AgentSnapshot;
-
-describe('HIVE floor helpers', () => {
-  const floors = [{ name: 'Pixel', hive: false }, { name: 'Vello Suite', hive: true }];
-
-  it('lists config floors, then companies only seen on agents, then outside', () => {
-    expect(floorList(floors, [agent('Nova'), agent('outside'), agent('Pixel')]).map((f) => f.name)).toEqual(['Pixel', 'Vello Suite', 'Nova', 'outside']);
-  });
-
-  it('opens on the first hive floor', () => {
-    expect(defaultFloor(floors)).toBe('Vello Suite');
-    expect(defaultFloor([{ name: 'Pixel', hive: false }])).toBe('Pixel');
-    expect(defaultFloor([])).toBeNull();
-  });
-
-  it('counts connected agents and the ones waiting for the user', () => {
-    const list = [agent('Pixel'), agent('Pixel', 'waiting'), agent('Pixel', 'disconnected'), agent('Vello Suite', 'waiting')];
-    expect(tally(list, (a) => a.company === 'Pixel')).toEqual({ agents: 2, waiting: 1 });
+describe('HIVE squads', () => {
+  it('gives every squad a persona', () => {
+    for (const s of SQUADS) expect(SQUAD_PERSONA[s]).toBeTruthy();
+    expect(SQUAD_PERSONA.themes).toBe('Iris');
   });
 });
 
@@ -32,5 +18,18 @@ describe('seatAcrossRooms', () => {
   it('moves a repeated desk across rooms to the next free one', () => {
     const out = seatAcrossRooms([ag('a', 'dev', 0), ag('b', 'orchestrator', 0), ag('c', 'orchestrator', 1), ag('d', 'dev', -1)]);
     expect(out.map((x) => x.deskIndex)).toEqual([0, 1, 2, -1]);
+  });
+});
+
+describe('boardBySquad', () => {
+  const issue = (id: string) => ({ id, title: id, url: `https://linear.app/x/issue/${id}`, state: 'In Progress' });
+  it('lists every squad with issues in SQUADS order and skips empty ones', () => {
+    const groups = boardBySquad({ status: 'ok', updatedAt: 1, issues: { themes: [issue('VEL-3')], dev: [issue('VEL-1'), issue('VEL-2')], cs: [] } });
+    expect(groups.map((g) => g.squad)).toEqual(['dev', 'themes']);
+    expect(groups[0].issues.map((i) => i.id)).toEqual(['VEL-1', 'VEL-2']);
+  });
+  it('is empty without a board or without issues', () => {
+    expect(boardBySquad(undefined)).toEqual([]);
+    expect(boardBySquad({ status: 'no-key', updatedAt: 0, issues: {} })).toEqual([]);
   });
 });

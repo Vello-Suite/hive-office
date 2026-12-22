@@ -4,6 +4,9 @@
  *   GET  /api/health             liveness + metadata
  *   GET  /api/state              current OfficeSnapshot
  *   POST /api/events/:provider   ingest (token + JSON envelope -> adapter -> engine)
+ *   GET  /api/chat               is agent chat on? (+ per-run chat token)
+ *   POST /api/chat/:agentKey     chat with an agent (opt-in, read-only fork; NDJSON stream)
+ *   /api/ponte...                ponte Ethan ↔ Iris (server/ponte; opt-in, needs chat on)
  *   WS   /ws                     hello snapshot, then live engine changes
  *   *                            static UI from staticDir with SPA fallback
  *
@@ -11,6 +14,8 @@
  * constant-time token check, bounded bodies, rate limit, no CORS, strict
  * security headers. Request bodies are never logged or echoed.
  */
+import crypto from 'node:crypto';
+import fs from 'node:fs';
 import http, { type IncomingMessage, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
@@ -26,7 +31,11 @@ import {
   type NormalizedEvent,
   type ProviderId,
 } from '../shared/protocol.ts';
+import { CHAT_MAX_BODY_BYTES, CHAT_TOKEN_HEADER, parseChatBody, type ChatInfo, type ChatStreamEvent } from '../shared/chat.ts';
 import { getAdapter, listProviders } from './adapters/index.ts';
+import { createChatRegistry, type AgentChatAdapter } from './chat/index.ts';
+import { enviarParaCodex } from './ponte/codex.ts';
+import { Ponte, type MensagemDaPonte } from './ponte/ponte.ts';
 import type { ProviderAdapter } from './adapters/types.ts';
 import { readBody } from './core/body.ts';
 import { createLogger, type Logger } from './core/log.ts';
@@ -44,6 +53,7 @@ import {
 import { createStaticHandler } from './core/static.ts';
 import { createWsHub, rejectUpgrade } from './core/ws-hub.ts';
 import { startLinearBoard, type LinearBoard } from './linear.ts';
+import { loadAgents, persistAgents } from './persist.ts';
 import { SERVER_NAME, SERVER_VERSION } from './version.ts';
 
 export const MAX_BODY_BYTES = 64 * 1024;
@@ -71,6 +81,15 @@ export interface StartServerOptions {
   devMode?: boolean;
   /** Extra adapters (override/augment the built-in registry; used by tests and future plugins). */
   adapters?: ProviderAdapter[];
+  /**
+   * Agent chat (POST /api/chat/:key). Off by default ("chat": true in config.json). Never
+   * available with allowRemote: only this machine may make an agent answer.
+   */
+  chat?: boolean;
+  /** Extra / replacement chat adapters (tests). */
+  chatAdapters?: AgentChatAdapter[];
+  /** Max chat requests per minute. Default 30. */
+  chatRateLimit?: number;
   /** Engine tuning (tests). */
   engineOptions?: Partial<EngineOptions>;
   /** Ingest rate limit. Default 1000 requests / 10 s. */
@@ -82,6 +101,14 @@ export interface StartServerOptions {
   floors?: Floor[];
   /** Poll the Linear board (key in the macOS Keychain). Off in tests. */
   linearBoard?: boolean;
+  /** File where main agents are kept across restarts. Off when absent (tests). */
+  agentsFile?: string;
+  /**
+   * Ponte Ethan ↔ Iris (config.json `ponte.pastas` = pastas onde a Iris abre o Codex; a conversa
+   * é escolhida a cada fala). Só liga com o chat ligado (loopback). `enviarParaIris` troca o Codex
+   * de verdade nos testes.
+   */
+  ponte?: { pastas: string[]; arquivo?: string; enviarParaIris?: (texto: string) => Promise<string> };
 }
 
 export interface RunningServer {
@@ -90,6 +117,10 @@ export interface RunningServer {
   url: string;
   close(): Promise<void>;
   engine: OfficeEngine;
+  /** Agent chat is on (config "chat": true and loopback only). */
+  chatEnabled: boolean;
+  /** Ponte Ethan ↔ Iris ligada (configurada e com o chat ligado). */
+  ponteAtiva: boolean;
 }
 
 /** <repo>/dist relative to this module (works from server/app.ts and from dist-server/server.mjs). */
@@ -110,6 +141,13 @@ type ErrorCode =
   | 'invalid_json'
   | 'invalid_payload'
   | 'rate_limited'
+  | 'chat_disabled'
+  | 'unknown_agent'
+  | 'simulated_agent'
+  | 'unsupported_provider'
+  | 'busy'
+  | 'ponte_desligada'
+  | 'ponte_pausada'
   | 'internal_error';
 
 function sendJson(res: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
@@ -179,6 +217,117 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
 
   let boundPort = requestedPort;
 
+  /* ------------------------------- chat state ------------------------------ */
+  const chatEnabled = Boolean(opts.chat) && !allowRemote;
+  // A fresh token per run: the page fetches it from GET /api/chat (same-origin only, no CORS).
+  const chatToken = crypto.randomBytes(24).toString('hex');
+  const chatAdapter = createChatRegistry(opts.chatAdapters);
+  const chatLimiter = new FixedWindowLimiter(opts.chatRateLimit ?? 30, 60_000);
+  const activeChats = new Map<string, AbortController>();
+  const MAX_ACTIVE_CHATS = 3;
+
+  /* ------------------------------ ponte state ------------------------------ */
+  let ponte: Ponte | null = null;
+  if (opts.ponte && chatEnabled) {
+    const { pastas, arquivo } = opts.ponte;
+    const historico: MensagemDaPonte[] = [];
+    if (arquivo && fs.existsSync(arquivo)) {
+      for (const linha of fs.readFileSync(arquivo, 'utf8').split('\n')) {
+        if (!linha.trim()) continue;
+        try {
+          historico.push(JSON.parse(linha) as MensagemDaPonte);
+        } catch {
+          logger.warn('ponte: linha ilegível no histórico (ignorada)');
+        }
+      }
+    }
+    const p: Ponte = new Ponte({
+      historico,
+      gravar: arquivo
+        ? (m) => {
+            try {
+              fs.appendFileSync(arquivo, `${JSON.stringify(m)}\n`, { mode: 0o600 });
+            } catch (e) {
+              logger.error(`ponte: não gravou o histórico: ${(e as Error).message}`);
+            }
+          }
+        : undefined,
+      enviarParaIris:
+        opts.ponte.enviarParaIris ??
+        ((texto) =>
+          enviarParaCodex(texto, {
+            pastas,
+            aoEscolher: (c) => p.conversaDaIris(c),
+            aoPedirAprovacao: () => p.aviso('A Iris pediu uma aprovação: responda no Codex. A ponte não aprova nada.'),
+          })),
+    });
+    ponte = p;
+  }
+
+  async function lerTexto(req: IncomingMessage, res: ServerResponse): Promise<string | null> {
+    if (!isJsonContentType(headerValue(req.headers['content-type']))) {
+      sendError(res, 415, 'unsupported_media_type');
+      return null;
+    }
+    const body = await readBody(req, MAX_BODY_BYTES);
+    if (!body.ok) {
+      if (body.reason === 'too_large') sendError(res, 413, 'payload_too_large', { Connection: 'close' });
+      else res.destroy();
+      return null;
+    }
+    try {
+      const t = (JSON.parse(body.body.toString('utf8')) as { texto?: unknown }).texto;
+      return typeof t === 'string' ? t : '';
+    } catch {
+      sendError(res, 400, 'invalid_json');
+      return null;
+    }
+  }
+
+  /** Ethan (CLI desta máquina): chave do serviço. Painel: chave do chat (mesma origem). */
+  async function handlePonte(req: IncomingMessage, res: ServerResponse, rota: string): Promise<void> {
+    if (!ponte) return sendError(res, 403, 'ponte_desligada');
+    const doEthan = rota === 'ethan' || rota === 'escutar';
+    const fornecida = headerValue(req.headers[doEthan ? TOKEN_HEADER : CHAT_TOKEN_HEADER]);
+    if (!fornecida) return sendError(res, 401, 'unauthorized');
+    if (!tokensEqual(fornecida, doEthan ? token : chatToken)) return sendError(res, 403, 'forbidden');
+
+    if (rota === '' || rota === 'escutar') {
+      if (req.method !== 'GET') return sendError(res, 405, 'method_not_allowed', { Allow: 'GET' });
+      if (rota === '') return sendJson(res, 200, ponte.estado());
+      // Espera longa: devolve quando chega fala para o Ethan, ou vazio depois de 3 min (o "escutar"
+      // pergunta de novo). Rodando como serviço, a resposta vazia já chegou perto dos 280 s; o
+      // "escutar" desiste em 4,5 min e, nesse caso, também pergunta de novo.
+      const ac = new AbortController();
+      const relogio = setTimeout(() => ac.abort(), 3 * 60_000);
+      res.on('close', () => ac.abort());
+      const mensagens = await ponte.escutarEthan(ac.signal);
+      clearTimeout(relogio);
+      if (!res.destroyed) sendJson(res, 200, { mensagens });
+      return;
+    }
+    if (req.method !== 'POST') return sendError(res, 405, 'method_not_allowed', { Allow: 'POST' });
+    if (rota === 'parar') {
+      ponte.parar();
+      return sendJson(res, 200, ponte.estado());
+    }
+    if (rota === 'continuar') {
+      ponte.continuar();
+      return sendJson(res, 200, ponte.estado());
+    }
+    if (rota !== 'ethan' && rota !== 'ricardo') return sendError(res, 404, 'not_found');
+    const texto = await lerTexto(req, res);
+    if (texto === null) return;
+    try {
+      const m = rota === 'ethan' ? ponte.doEthan(texto) : ponte.doRicardo(texto);
+      sendJson(res, 202, m);
+    } catch (e) {
+      const motivo = (e as Error).message;
+      if (motivo.startsWith('ponte pausada')) return sendJson(res, 409, { error: 'ponte_pausada', motivo });
+      sendJson(res, 400, { error: 'invalid_payload', motivo });
+    }
+  }
+
   /* ------------------------------- API routes ------------------------------ */
 
   async function handleIngest(req: IncomingMessage, res: ServerResponse, providerId: string): Promise<void> {
@@ -246,6 +395,64 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
     sendJson(res, 202, { accepted });
   }
 
+  function chatInfo(): ChatInfo {
+    if (chatEnabled) return { enabled: true, token: chatToken };
+    return { enabled: false, reason: allowRemote && opts.chat ? 'remote' : 'disabled' };
+  }
+
+  async function handleChat(req: IncomingMessage, res: ServerResponse, agentKey: string): Promise<void> {
+    if (req.method !== 'POST') return sendError(res, 405, 'method_not_allowed', { Allow: 'POST' });
+    if (!chatEnabled) return sendError(res, 403, 'chat_disabled');
+    const provided = headerValue(req.headers[CHAT_TOKEN_HEADER]);
+    if (!provided) return sendError(res, 401, 'unauthorized');
+    if (!tokensEqual(provided, chatToken)) return sendError(res, 403, 'forbidden');
+    if (!isJsonContentType(headerValue(req.headers['content-type']))) return sendError(res, 415, 'unsupported_media_type');
+    if (!chatLimiter.take()) return sendError(res, 429, 'rate_limited', { 'Retry-After': String(chatLimiter.retryAfterSeconds()) });
+    const body = await readBody(req, CHAT_MAX_BODY_BYTES);
+    if (!body.ok) {
+      if (body.reason === 'too_large') sendError(res, 413, 'payload_too_large', { Connection: 'close' });
+      else res.destroy();
+      return;
+    }
+    let parsed: ReturnType<typeof parseChatBody>;
+    try {
+      parsed = parseChatBody(JSON.parse(body.body.toString('utf8')));
+    } catch {
+      return sendError(res, 400, 'invalid_json');
+    }
+    if (!parsed) return sendError(res, 400, 'invalid_payload');
+    const agent = engine.snapshot().agents.find((a) => a.key === agentKey);
+    if (!agent) return sendError(res, 404, 'unknown_agent');
+    if (agent.simulated) return sendError(res, 409, 'simulated_agent');
+    const adapter = chatAdapter(agent.provider);
+    if (!adapter) return sendError(res, 400, 'unsupported_provider');
+    // Subagents share their session: one conversation per session at a time.
+    const slot = `${agent.provider}:${agent.sessionId}`;
+    if (activeChats.has(slot) || activeChats.size >= MAX_ACTIVE_CHATS) return sendError(res, 429, 'busy');
+
+    const ac = new AbortController();
+    activeChats.set(slot, ac);
+    res.statusCode = 200;
+    res.setHeader('Content-Type', 'application/x-ndjson; charset=utf-8');
+    res.setHeader('X-Accel-Buffering', 'no');
+    res.flushHeaders();
+    res.on('close', () => {
+      if (!res.writableFinished) ac.abort();
+    });
+    const emit = (e: ChatStreamEvent) => {
+      if (!res.writableEnded && !res.destroyed) res.write(`${JSON.stringify(e)}\n`);
+    };
+    logger.debug(`chat ${agent.provider}: message for ${agent.shortId}`);
+    try {
+      await adapter.send({ agent, message: parsed.message, history: parsed.history, locale: parsed.locale }, emit, ac.signal);
+    } catch {
+      emit({ type: 'error', code: 'agent_failed' });
+    } finally {
+      activeChats.delete(slot);
+      if (!res.writableEnded) res.end();
+    }
+  }
+
   async function handleApi(req: IncomingMessage, res: ServerResponse, pathname: string): Promise<void> {
     res.setHeader('Cache-Control', 'no-store');
     const origin = headerValue(req.headers.origin);
@@ -271,6 +478,24 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
       sendJson(res, 200, engine.snapshot());
       return;
     }
+    if (pathname === '/api/chat') {
+      if (req.method !== 'GET' && req.method !== 'HEAD') return sendError(res, 405, 'method_not_allowed', { Allow: 'GET, HEAD' });
+      sendJson(res, 200, chatInfo());
+      return;
+    }
+    const chatMatch = /^\/api\/chat\/([^/]+)$/.exec(pathname);
+    if (chatMatch) {
+      let key: string;
+      try {
+        key = decodeURIComponent(chatMatch[1]);
+      } catch {
+        return sendError(res, 404, 'not_found');
+      }
+      if (key.length > 300) return sendError(res, 404, 'not_found');
+      return handleChat(req, res, key);
+    }
+    const ponteMatch = /^\/api\/ponte(?:\/([a-z]+))?$/.exec(pathname);
+    if (ponteMatch) return handlePonte(req, res, ponteMatch[1] ?? '');
     const m = /^\/api\/events\/([^/]+)$/.exec(pathname);
     if (m) {
       let providerId: string;
@@ -319,11 +544,10 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   server.requestTimeout = 15_000;
   server.headersTimeout = 10_000;
   server.keepAliveTimeout = 5_000;
-  server.on('clientError', (_err, socket) => {
-    if (socket.writable) socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
-    else socket.destroy();
-  });
+  server.on('clientError', handleClientError);
 
+  if (opts.agentsFile) engine.restore(loadAgents(opts.agentsFile));
+  const saver = opts.agentsFile ? persistAgents(engine, opts.agentsFile) : null;
   let board: LinearBoard | null = null;
   const hub = createWsHub({ engine, serverVersion: SERVER_VERSION, providers, floors: opts.floors ?? [], board: () => board?.current() ?? EMPTY_BOARD, logger });
   if (opts.linearBoard) board = startLinearBoard({ logger, onChange: (b) => hub.pushBoard(b) });
@@ -383,7 +607,10 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
     if (closing) return closing;
     closing = new Promise<void>((resolve) => {
       clearInterval(ticker);
+      saver?.flush();
+      saver?.stop();
       board?.stop();
+      for (const ac of activeChats.values()) ac.abort();
       hub.close();
       server.close(() => resolve());
       server.closeAllConnections();
@@ -392,5 +619,18 @@ export async function startServer(opts: StartServerOptions): Promise<RunningServ
   };
 
   const url = `http://${urlHost(host)}:${boundPort}`;
-  return { port: boundPort, host, url, close, engine };
+  return { port: boundPort, host, url, close, engine, chatEnabled, ponteAtiva: ponte !== null };
+}
+
+/**
+ * Malformed requests get a 400. A connection that never sent a request and timed out (browsers
+ * open spare "preconnect" sockets) is closed silently: a 400 written there would be read by the
+ * browser as the answer to its next request on that socket and show up as "HTTP ERROR 400".
+ */
+export function handleClientError(err: NodeJS.ErrnoException, socket: { writable: boolean; end: (data: string) => void; destroy: () => void }): void {
+  if (!socket.writable || err.code === 'ERR_HTTP_REQUEST_TIMEOUT' || err.code === 'ECONNRESET') {
+    socket.destroy();
+    return;
+  }
+  socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n');
 }

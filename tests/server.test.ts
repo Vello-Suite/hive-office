@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { startServer, MAX_BODY_BYTES, type RunningServer } from '../server/app.ts';
+import { handleClientError, startServer, MAX_BODY_BYTES, type RunningServer } from '../server/app.ts';
 import { getAdapter } from '../server/adapters/index.ts';
 import type { ProviderAdapter } from '../server/adapters/types.ts';
 import { isAllowedHost, isAllowedOrigin, isLoopbackBindHost, parseHostHeader, tokensEqual } from '../server/core/security.ts';
@@ -640,6 +640,25 @@ describe('rate limiting', () => {
       expect((await rawRequest(s.port, { path: '/api/health' })).status).toBe(200);
     } finally {
       await s.close();
+    }
+  });
+});
+
+describe('clientError handling', () => {
+  const fakeSocket = () => {
+    const calls: string[] = [];
+    return { calls, writable: true, end: (d: string) => calls.push(`end:${d.split('\r\n')[0]}`), destroy: () => calls.push('destroy') };
+  };
+  it('answers a malformed request with 400', () => {
+    const s = fakeSocket();
+    handleClientError(Object.assign(new Error('bad'), { code: 'HPE_INVALID_METHOD' }), s);
+    expect(s.calls).toEqual(['end:HTTP/1.1 400 Bad Request']);
+  });
+  it('closes an idle (preconnect) socket that timed out without writing a stale 400', () => {
+    for (const code of ['ERR_HTTP_REQUEST_TIMEOUT', 'ECONNRESET']) {
+      const s = fakeSocket();
+      handleClientError(Object.assign(new Error('x'), { code }), s);
+      expect(s.calls).toEqual(['destroy']);
     }
   });
 });

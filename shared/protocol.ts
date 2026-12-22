@@ -54,6 +54,7 @@ export const SQUADS = [
   'operations',
   'quality',
   'intelligence',
+  'themes',
 ] as const;
 
 export type SquadId = (typeof SQUADS)[number];

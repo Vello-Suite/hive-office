@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-15
+
+### Added
+
+- **First-person mode** (**F** or *Enter the office*): you walk the office as a character labeled
+  **YOU** — WASD, mouse look (pointer lock), Shift to run, arrow keys to turn, Esc to leave.
+  Eye-height camera, collision with walls, desks, furniture and other characters (nav grid).
+- **See as the agent** (**V** near an agent): the camera moves into the agent's eyes and its
+  monitor(s) show its live state — task, tool, file name (only with `shareFileNames`), activity
+  log. Never commands or file contents.
+- **Talk to an agent** (**E** near an agent, or *Talk* in the detail panel) — **opt-in**
+  (`"chat": true` in `config.json`, off by default, never with `--allow-remote`). A read-only,
+  throwaway fork of the agent's Claude Code session answers (`claude -p --resume --fork-session
+  --no-session-persistence --tools Read,Grep,Glob`), streamed into a balloon over the agent and a
+  chat panel; the agent turns to face you. Same-origin token, rate and concurrency limits,
+  timeout. Demo mode answers with scripted, clearly marked text. See `docs/agent-chat.md`.
+- Smooth 0.5 s camera transitions between the overview, first person and the agent's eyes.
+- **"Next versions" board** in the office (Codex, Antigravity, other agents, more maps,
+  floors/rooms by project) and `ROADMAP.md` with community credits.
+- Code seams for later: `src/office/maps/` (`MapDefinition`, only `office` playable) and
+  `server/chat/` (`AgentChatAdapter`; Codex and Antigravity registered as not implemented).
+
+### Changed
+
+- **F** now enters/leaves first person; full screen moved to **Shift + F**.
+- One wall poster made room for the roadmap board.
+
+### Dependencies
+
+- Merged Dependabot updates (lint and build tooling, jsdom, ws, fonts, GitHub Actions) and the CSP fix by
+  [@vellosuite](https://github.com/vellosuite) (#8).
+
 ## [0.1.0] — 2026-12-05
 
 First public release.
@@ -42,5 +74,6 @@ First public release.
 - **CI** (Ubuntu Node 22/24, Windows Node 22) and GitHub Pages deployment workflows, issue and PR
   templates, Dependabot.
 
-[Unreleased]: https://github.com/vitormenoli/agent-office-3d/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/vitormenoli/agent-office-3d/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/vitormenoli/agent-office-3d/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/vitormenoli/agent-office-3d/releases/tag/v0.1.0

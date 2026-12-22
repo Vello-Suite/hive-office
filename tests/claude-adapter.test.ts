@@ -245,20 +245,20 @@ describe('registry', () => {
   it('exposes claude-code and stubs', () => {
     resetAdapters();
     expect(getAdapter('claude-code')).toBe(claudeCodeAdapter);
-    expect(listProviders()).toEqual(['claude-code']);
+    expect(listProviders()).toEqual(['claude-code', 'codex']);
     const ids = listAdapters().map((a) => a.id);
     expect(ids).toEqual(expect.arrayContaining(['claude-code', 'codex', 'opencode', 'gemini-cli', 'openclaw']));
-    expect(getAdapter('codex')).toBeUndefined();
-    expect(listAdapters().find((a) => a.id === 'codex')!.normalize({}, NOW)).toEqual([]);
+    expect(getAdapter('opencode')).toBeUndefined();
+    expect(listAdapters().find((a) => a.id === 'opencode')!.normalize({}, NOW)).toEqual([]);
     expect(getAdapter('nope')).toBeUndefined();
   });
 
   it('allows registering an adapter', () => {
-    registerAdapter({ id: 'codex', displayName: 'Codex (test)', implemented: true, normalize: () => [] });
-    expect(getAdapter('codex')?.displayName).toBe('Codex (test)');
-    expect(listProviders()).toContain('codex');
+    registerAdapter({ id: 'opencode', displayName: 'OpenCode (test)', implemented: true, normalize: () => [] });
+    expect(getAdapter('opencode')?.displayName).toBe('OpenCode (test)');
+    expect(listProviders()).toContain('opencode');
     resetAdapters();
-    expect(getAdapter('codex')).toBeUndefined();
+    expect(getAdapter('opencode')).toBeUndefined();
   });
 });
 
@@ -458,4 +458,15 @@ it('remembers the squad of a session across events', async () => {
   const tampered: Record<string, unknown> = { session_id: 'tampered' };
   rememberSquad(dir, tampered);
   expect(tampered.squad).toBeUndefined();
+  // Without /open-squad, the product folder picks the room; /open-squad still wins later.
+  const suite: Record<string, unknown> = { session_id: 'in-suite', session_product: 'suite' };
+  rememberSquad(dir, suite);
+  expect(suite.squad).toBe('dev');
+  const hq: Record<string, unknown> = { session_id: 'in-hq', session_product: 'hq' };
+  rememberSquad(dir, hq);
+  expect(hq.squad).toBe('orchestrator');
+  rememberSquad(dir, { session_id: 'in-suite', squad: 'infra' });
+  const again: Record<string, unknown> = { session_id: 'in-suite', session_product: 'suite' };
+  rememberSquad(dir, again);
+  expect(again.squad).toBe('infra');
 });

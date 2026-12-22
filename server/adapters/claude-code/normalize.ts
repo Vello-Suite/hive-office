@@ -73,11 +73,19 @@ function validateEnvelope(body: unknown, receivedAt: number): { ts: number; payl
   return { ts, payload: body.payload, simulated: body.source === 'simulator' };
 }
 
+/** Providers whose hooks post the Claude Code payload shape (Codex hooks copy it field by field). */
+export type HookProvider = 'claude-code' | 'codex';
+
 /**
  * Convert one envelope into zero or one NormalizedEvent.
  * Never throws; returns [] for anything it cannot understand.
  */
 export function normalizeClaudeCode(body: unknown, receivedAt: number): NormalizedEvent[] {
+  return normalizeHookEvent('claude-code', body, receivedAt);
+}
+
+/** Same as normalizeClaudeCode for any provider in HookProvider; `mainAgentName` names the main agent. */
+export function normalizeHookEvent(provider: HookProvider, body: unknown, receivedAt: number, mainAgentName?: string): NormalizedEvent[] {
   try {
     const env = validateEnvelope(body, receivedAt);
     if (!env) return [];
@@ -97,8 +105,9 @@ export function normalizeClaudeCode(body: unknown, receivedAt: number): Normaliz
       if (!agentId) return [];
     }
 
-    const ev: NormalizedEvent = { provider: 'claude-code', kind, ts: env.ts, sessionId };
+    const ev: NormalizedEvent = { provider, kind, ts: env.ts, sessionId };
     if (agentId) ev.agentId = agentId;
+    else if (mainAgentName) ev.agentName = mainAgentName;
 
     const agentType = cleanString(p.agent_type, 64);
     if (agentType && agentId) ev.agentType = agentType;

@@ -190,8 +190,8 @@ describe('grouping', () => {
 });
 
 describe('keyboard shortcuts', () => {
-  const k = (key: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean }> = {}) =>
-    shortcutFor({ key, ctrlKey: false, metaKey: false, altKey: false, ...mods });
+  const k = (key: string, mods: Partial<{ ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }> = {}) =>
+    shortcutFor({ key, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, ...mods });
 
   it('maps keys to actions', () => {
     expect(k('r')).toBe('reset');
@@ -203,7 +203,8 @@ describe('keyboard shortcuts', () => {
     expect(k('E')).toBe('rotateRight');
     expect(k('ArrowLeft')).toBe('panLeft');
     expect(k('ArrowDown')).toBe('panDown');
-    expect(k('f')).toBe('fullscreen');
+    expect(k('f')).toBe('firstPerson');
+    expect(k('F', { shiftKey: true })).toBe('fullscreen');
     expect(k('[')).toBe('sidebar');
     expect(k('Escape')).toBe('escape');
     expect(k('x')).toBeNull();

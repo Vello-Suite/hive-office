@@ -7,7 +7,7 @@
  *   runs, then leaves the camera free; never touches followKey)
  * - preview variant: gentle auto-rotation, no wheel zoom / pan (doesn't hijack page scroll)
  */
-import { useEffect, useLayoutEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { OrbitControls } from '@react-three/drei';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -61,7 +61,11 @@ export function CameraRig() {
   const preview = variant === 'preview';
   const home = preview ? PREVIEW_TARGET : DEFAULT_TARGET;
   const controls = useRef<OrbitControlsImpl>(null);
-  const camera = useThree((s) => s.camera) as THREE.OrthographicCamera;
+  // The isometric camera. Captured once: first person temporarily makes a perspective camera the
+  // default (useThree's `camera`), and this rig must keep driving the orthographic one.
+  const getThree = useThree((s) => s.get);
+  const [camera] = useState(() => getThree().camera as THREE.OrthographicCamera);
+  const overview = useOfficeStore((s) => s.viewMode === 'overview');
   const size = useThree((s) => s.size);
   const invalidate = useThree((s) => s.invalidate);
   const autoRotateSetting = useOfficeStore((s) => s.settings.autoRotate);
@@ -256,6 +260,8 @@ export function CameraRig() {
   return (
     <OrbitControls
       ref={controls}
+      camera={camera}
+      enabled={overview}
       makeDefault
       enableDamping
       dampingFactor={0.08}

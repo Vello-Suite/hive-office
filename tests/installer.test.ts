@@ -8,6 +8,8 @@ import {
   AGENT_OFFICE_EVENTS,
   addAgentOfficeHooks,
   buildHookCommand,
+  CODEX_EVENTS,
+  addCodexHooks,
   countAgentOfficeHooks,
   hasAgentOfficeHooks,
   isAgentOfficeHandler,
@@ -339,5 +341,50 @@ describe('scripts/lib/claude-settings.mjs', () => {
     expect(() => readSettings(bad)).toThrow(/JSON object/);
     fs.writeFileSync(bad, '{,}');
     expect(() => readSettings(bad)).toThrow(/Nothing was changed/);
+  });
+});
+
+describe('Codex hooks.json', () => {
+  const command = buildHookCommand('/Users/me/.agent-office-3d/bin/claude-code-hook.mjs', 'codex');
+  const rtk = { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'rtk hook claude' }] }] } };
+
+  it('marks the command as Codex and keeps the uninstall marker last', () => {
+    expect(command).toBe('node "/Users/me/.agent-office-3d/bin/claude-code-hook.mjs" --provider codex --agent-office-3d');
+    expect(isAgentOfficeHandler({ type: 'command', command })).toBe(true);
+  });
+
+  it('adds one plain command per Codex event, keeps the user hooks and is idempotent', () => {
+    const added = addCodexHooks(rtk, command);
+    expect(Object.keys(added.hooks).sort()).toEqual([...CODEX_EVENTS].sort());
+    expect(added.hooks.PreToolUse[0]).toEqual(rtk.hooks.PreToolUse[0]);
+    for (const ev of CODEX_EVENTS) {
+      const mine = added.hooks[ev].flatMap((g: { hooks: unknown[] }) => g.hooks).filter(isAgentOfficeHandler);
+      expect(mine).toEqual([{ type: 'command', command }]);
+    }
+    expect(addCodexHooks(added, command)).toEqual(added);
+    expect(removeAgentOfficeHooks(added)).toEqual(rtk);
+  });
+});
+
+describe('scripts/hooks.mjs --codex (spawned, temp dirs)', () => {
+  it('installs into $CODEX_HOME/hooks.json next to the user hooks, then uninstalls back', () => {
+    const codexHome = path.join(tmp, 'codex');
+    fs.mkdirSync(codexHome);
+    const file = path.join(codexHome, 'hooks.json');
+    const rtk = { hooks: { PreToolUse: [{ matcher: 'Bash', hooks: [{ type: 'command', command: 'rtk hook claude' }] }] } };
+    fs.writeFileSync(file, JSON.stringify(rtk, null, 2));
+
+    const r1 = run(['install', '--codex', '--yes'], { CODEX_HOME: codexHome });
+    expect(r1.status, r1.stderr + r1.stdout).toBe(0);
+    const installed = readJson(file);
+    expect(installed.hooks.PreToolUse[0]).toEqual(rtk.hooks.PreToolUse[0]);
+    expect(Object.keys(installed.hooks).sort()).toEqual([...CODEX_EVENTS].sort());
+    expect(installed.hooks.Stop[0].hooks[0].command).toMatch(/^node ".+\/claude-code-hook\.mjs" --provider codex --agent-office-3d$/);
+    expect(fs.existsSync(path.join(home, 'bin', 'claude-code-hook.mjs'))).toBe(true);
+    expect(r1.stdout).toContain('/hooks');
+
+    const r2 = run(['uninstall', '--codex', '--yes'], { CODEX_HOME: codexHome });
+    expect(r2.status, r2.stderr + r2.stdout).toBe(0);
+    expect(readJson(file)).toEqual(rtk);
   });
 });

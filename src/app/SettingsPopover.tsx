@@ -11,7 +11,9 @@ const SHORTCUTS: [string, string][] = [
   ['+ / −', 'app.shortcuts.zoom'],
   ['Q / E', 'app.shortcuts.rotate'],
   ['← ↑ → ↓', 'app.shortcuts.pan'],
-  ['F', 'app.shortcuts.fullscreen'],
+  ['F', 'app.shortcuts.firstPerson'],
+  ['V / E', 'app.shortcuts.agent'],
+  ['Shift F', 'app.shortcuts.fullscreen'],
   ['Esc', 'app.shortcuts.escape'],
 ];
 

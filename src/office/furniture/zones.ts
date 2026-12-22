@@ -412,7 +412,6 @@ function wallFrames(kit: Kit): void {
 /** Posters: u is x on the back wall / z on the left wall. */
 export const POSTERS: { wall: 'back' | 'left'; u: number; y: number; w: number; h: number; variant: number }[] = [
   { wall: 'left', u: 7.7, y: 1.7, w: 0.75, h: 1.03, variant: 0 },
-  { wall: 'left', u: 1.5, y: 1.75, w: 0.62, h: 0.85, variant: 3 },
   { wall: 'back', u: 6.4, y: 2.0, w: 0.55, h: 0.75, variant: 2 },
   { wall: 'back', u: -12.3, y: 1.7, w: 0.6, h: 0.82, variant: 1 },
 ];

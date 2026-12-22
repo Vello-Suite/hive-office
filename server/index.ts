@@ -128,10 +128,15 @@ function banner(running: RunningServer, opts: CliOptions, uiBuilt: boolean): str
     '',
   ];
   if (isLoopbackBindHost(running.host)) {
-    lines.push('  Listening on loopback only. Nothing leaves this machine.');
+    lines.push(running.chatEnabled ? '  Listening on loopback only.' : '  Listening on loopback only. Nothing leaves this machine.');
   } else {
     lines.push(`  WARNING: listening on ${running.host} (--allow-remote). Other devices on your network can reach it.`);
   }
+  if (running.chatEnabled) {
+    lines.push('  Agent chat: ON. Messages you type in the office are answered by a read-only copy of the');
+    lines.push('  agent\'s Claude Code session (sent to Claude like anything you type in your terminal).');
+  }
+  if (running.ponteAtiva) lines.push('  Ponte Ethan ↔ Iris: ON (scripts/ponte.mjs; painel no escritório).');
   if (!uiBuilt) lines.push('  Note: the web UI is not built yet. Run "npm run build" (or use "npm start").');
   if (opts.verbose) lines.push('  Verbose: logging event kinds and counts (never contents).');
   lines.push('  Press Ctrl+C to stop.', '');
@@ -155,7 +160,7 @@ async function main(): Promise<void> {
     return;
   }
 
-  let cfg: { host?: string; port: number; token: string; companies?: unknown };
+  let cfg: { host?: string; port: number; token: string; companies?: unknown; chat?: unknown; ponte?: { pastas?: unknown } };
   try {
     cfg = ensureConfig();
   } catch (err) {
@@ -176,12 +181,18 @@ async function main(): Promise<void> {
       token: cfg.token,
       floors: floorsFromConfig(cfg.companies),
       linearBoard: true,
+      agentsFile: path.join(path.dirname(configPath()), 'agents.json'),
       staticDir,
       quiet: opts.quiet,
       verbose: opts.verbose,
       allowRemote: opts.allowRemote,
       allowedHosts: opts.allowedHosts,
       devMode: opts.devMode,
+      chat: cfg.chat === true,
+      ponte:
+        Array.isArray(cfg.ponte?.pastas) && cfg.ponte.pastas.length && cfg.ponte.pastas.every((p) => typeof p === 'string' && path.isAbsolute(p))
+          ? { pastas: cfg.ponte.pastas as string[], arquivo: path.join(path.dirname(configPath()), 'ponte.jsonl') }
+          : undefined,
     });
   } catch (err) {
     const e = err as NodeJS.ErrnoException;
@@ -202,6 +213,10 @@ async function main(): Promise<void> {
   }
 
   if (!opts.quiet) console.log(banner(running, opts, uiBuilt));
+  // Configurada e desligada se diz sempre, mesmo em --quiet: senão a ponte parece quebrada.
+  if (cfg.ponte && !running.ponteAtiva) {
+    console.error('  Ponte Ethan ↔ Iris configurada mas DESLIGADA: precisa de "chat": true e de "ponte.pastas" com as pastas (caminho completo) onde a Iris abre o Codex.');
+  }
 
   let stopping = false;
   const shutdown = (signal: string) => {

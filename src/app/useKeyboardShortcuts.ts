@@ -1,6 +1,9 @@
 /**
  * Global keyboard shortcuts for the office:
- *   [ sidebar · R reset · +/- zoom · Q/E rotate · arrows pan · F fullscreen · Esc close/deselect
+ *   [ sidebar · R reset · +/- zoom · Q/E rotate · arrows pan · F first person (enter/leave)
+ *   Shift+F fullscreen · Esc close/deselect (or leave first person)
+ * While in first person only F, Shift+F, [ and Esc are handled here (WASD/V/E belong to the
+ * first-person rig).
  * Ignored while typing in form fields or when a modifier key is held. Arrow keys are left
  * to focused lists, radio groups and scroll areas outside the office canvas.
  */
@@ -46,12 +49,14 @@ export function arrowKeysPanCamera(target: EventTarget | null): boolean {
 }
 
 /** Map a keyboard event to an action name (exported for tests). */
-export function shortcutFor(e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'>): CameraCommandType | 'sidebar' | 'fullscreen' | 'escape' | null {
+export function shortcutFor(
+  e: Pick<KeyboardEvent, 'key' | 'ctrlKey' | 'metaKey' | 'altKey'> & { shiftKey?: boolean },
+): CameraCommandType | 'sidebar' | 'fullscreen' | 'firstPerson' | 'escape' | null {
   if (e.key === 'Escape') return 'escape';
   if (e.ctrlKey || e.metaKey || e.altKey) return null;
   if (e.key === '[') return 'sidebar';
   const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
-  if (k === 'f') return 'fullscreen';
+  if (k === 'f') return e.shiftKey ? 'fullscreen' : 'firstPerson';
   return CAMERA_KEYS[k] ?? null;
 }
 
@@ -73,11 +78,15 @@ export function useKeyboardShortcuts(handlers: ShortcutHandlers): void {
         return;
       }
       if (isTypingTarget(e.target)) return;
+      const st = useOfficeStore.getState();
+      const walking = st.viewMode !== 'overview';
+      if (walking && action !== 'sidebar' && action !== 'fullscreen' && action !== 'firstPerson') return;
       if (ARROW_ACTIONS.has(action) && !arrowKeysPanCamera(e.target)) return;
       e.preventDefault();
       if (action === 'sidebar') ref.current.toggleSidebar();
       else if (action === 'fullscreen') ref.current.toggleFullscreen();
-      else useOfficeStore.getState().camera(action);
+      else if (action === 'firstPerson') st.setView(walking ? 'overview' : 'firstPerson');
+      else st.camera(action);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
